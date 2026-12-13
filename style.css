@@ -1,41 +1,40 @@
 /* ============================================================
-   ZHunter v8.0 — Side panel stylesheet
+   Zhunter Arise — Side panel stylesheet
    Token-based. Dark is the base; light overrides under
    body.light-mode (set by sidepanel.js applyTheme).
-   Legacy stylesheet kept at dev/style-legacy.css.
    ============================================================ */
 
-/* ── Tokens — Cyberpunk (dark base) ─────────────────────── */
+/* ── Tokens — Clean Neutral Slate/Zinc + Indigo (dark base) ─ */
 :root {
-  --accent: #00E5FF; --accent-hover: #67E8F9; --accent-dark: #0EA5E9; --accent-soft: rgba(0,229,255,.10); --accent-line: rgba(0,229,255,.38); --accent-ink: #67E8F9; --accent-fg: #050816; --accent-glow: rgba(0,229,255,.42);
-  --bg: #03060F; --surface: #060D1E; --surface-2: #0A1428; --surface-3: #0F1E3A; --hover: #162545; --input: #080F22;
-  --line: #1A2A4A; --line-2: #1F3360;
-  --ink: #E2E8F0; --ink-2: #94A3B8; --ink-3: #64748B; --ink-4: #3B4A63;
-  --ok: #34D399; --ok-soft: rgba(52,211,153,.12); --ok-line: rgba(52,211,153,.35);
-  --warn: #FBBF24; --warn-soft: rgba(251,191,36,.12); --warn-line: rgba(251,191,36,.35);
-  --bad: #F87171; --bad-soft: rgba(248,113,113,.12); --bad-line: rgba(248,113,113,.35);
+  --accent: #6366F1; --accent-hover: #818CF8; --accent-dark: #4F46E5; --accent-soft: rgba(99,102,241,.14); --accent-line: rgba(99,102,241,.38); --accent-ink: #A5B4FC; --accent-fg: #FFFFFF; --accent-glow: rgba(99,102,241,.22);
+  --bg: #0B0B0F; --surface: #121218; --surface-2: #18181F; --surface-3: #202029; --hover: #22222C; --input: #14141B;
+  --line: #26262F; --line-2: #343440;
+  --ink: #EDEDF0; --ink-2: #A1A1AA; --ink-3: #8E8E99; --ink-4: #52525B;
+  --ok: #22C55E; --ok-soft: rgba(34,197,94,.12); --ok-line: rgba(34,197,94,.32);
+  --warn: #F59E0B; --warn-soft: rgba(245,158,11,.12); --warn-line: rgba(245,158,11,.32);
+  --bad: #EF4444; --bad-soft: rgba(239,68,68,.12); --bad-line: rgba(239,68,68,.32);
   --run: #60A5FA; --run-soft: rgba(96,165,250,.12);
-  --r: 8px; --r-lg: 12px; --pill: 999px;
-  --shadow: 0 1px 2px rgba(0,0,0,.4);
-  --shadow-pop: 0 16px 48px rgba(0,0,0,.6), 0 0 28px rgba(0,229,255,.18);
-  --glow: 0 4px 14px rgba(0,229,255,.30), inset 0 1px 0 rgba(255,255,255,.18);
+  --r: 6px; --r-lg: 10px; --pill: 999px;
+  --shadow: 0 1px 2px rgba(0,0,0,.35);
+  --shadow-pop: 0 14px 36px rgba(0,0,0,.55);
+  --glow: 0 1px 2px rgba(0,0,0,.35);
   --ease: cubic-bezier(.2,.7,.2,1);
-  --font: Inter, -apple-system, "Segoe UI", system-ui, Roboto, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --dur: 180ms;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --dur: 160ms;
 }
 body.light-mode, html.light-mode {
-  --accent: #0891B2; --accent-hover: #0E7490; --accent-dark: #0369A1; --accent-soft: rgba(8,145,178,.10); --accent-line: rgba(8,145,178,.35); --accent-ink: #0369A1; --accent-fg: #FFFFFF; --accent-glow: rgba(8,145,178,.30);
-  --bg: #F3F6FA; --surface: #FFFFFF; --surface-2: #F5F7FA; --surface-3: #EAF0F6; --hover: #E8F4F8; --input: #FFFFFF;
-  --line: #E1E7EF; --line-2: #CBD5E1;
-  --ink: #0F172A; --ink-2: #475569; --ink-3: #64748B; --ink-4: #CBD5E1;
-  --ok: #059669; --ok-soft: rgba(5,150,105,.10); --ok-line: rgba(5,150,105,.3);
-  --warn: #B45309; --warn-soft: rgba(180,83,9,.10); --warn-line: rgba(180,83,9,.3);
-  --bad: #DC2626; --bad-soft: rgba(220,38,38,.08); --bad-line: rgba(220,38,38,.3);
+  --accent: #4F46E5; --accent-hover: #4338CA; --accent-dark: #3730A3; --accent-soft: rgba(79,70,229,.10); --accent-line: rgba(79,70,229,.32); --accent-ink: #4338CA; --accent-fg: #FFFFFF; --accent-glow: rgba(79,70,229,.18);
+  --bg: #F7F7F8; --surface: #FFFFFF; --surface-2: #F1F1F4; --surface-3: #E6E6EC; --hover: #EBEBF0; --input: #FFFFFF;
+  --line: #E4E4E7; --line-2: #D4D4D8;
+  --ink: #18181B; --ink-2: #52525B; --ink-3: #6B6B76; --ink-4: #A1A1AA;
+  --ok: #16A34A; --ok-soft: rgba(22,163,74,.10); --ok-line: rgba(22,163,74,.28);
+  --warn: #D97706; --warn-soft: rgba(217,119,6,.10); --warn-line: rgba(217,119,6,.28);
+  --bad: #DC2626; --bad-soft: rgba(220,38,38,.08); --bad-line: rgba(220,38,38,.28);
   --run: #2563EB; --run-soft: rgba(37,99,235,.10);
-  --shadow: 0 1px 2px rgba(15,23,42,.06);
-  --shadow-pop: 0 16px 40px rgba(15,23,42,.18);
-  --glow: 0 4px 14px rgba(8,145,178,.28), inset 0 1px 0 rgba(255,255,255,.2);
+  --shadow: 0 1px 2px rgba(24,24,27,.05);
+  --shadow-pop: 0 14px 36px rgba(24,24,27,.14);
+  --glow: 0 1px 2px rgba(24,24,27,.06);
 }
 html[data-fx="off"] { --dur: 0ms; }
 @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }

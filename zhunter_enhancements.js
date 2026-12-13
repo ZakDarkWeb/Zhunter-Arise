@@ -733,19 +733,6 @@
         copyBtn.dataset.action = 'copy_title';
         copyBtn.title = 'Copy full title to clipboard';
         copyBtn.innerHTML = '📋 Copy';
-        copyBtn.style.display = 'inline-flex';
-        copyBtn.style.alignItems = 'center';
-        copyBtn.style.gap = '3px';
-        copyBtn.style.fontSize = '11px';
-        copyBtn.style.padding = '2px 8px';
-        copyBtn.style.marginLeft = '4px';
-        copyBtn.style.background = 'rgba(255, 255, 255, 0.08)';
-        copyBtn.style.border = '1px solid rgba(255, 255, 255, 0.16)';
-        copyBtn.style.borderRadius = '4px';
-        copyBtn.style.color = '#e2e8f0';
-        copyBtn.style.cursor = 'pointer';
-        copyBtn.style.flexShrink = '0';
-        copyBtn.style.transition = 'all 0.15s ease';
 
         wrap.appendChild(copyBtn);
       });
@@ -1840,8 +1827,22 @@
   // 11. INITIALIZE ON DOM READY
   // ══════════════════════════════════════════════════════════════
 
+  function syncThemeToggleIcon() {
+    try {
+      const btn = document.getElementById('themeToggleBtn');
+      if (!btn) return;
+      const isLight = document.body.classList.contains('light-mode') || document.documentElement.classList.contains('light-mode');
+      if (!btn.querySelector('svg')) {
+        btn.innerHTML = isLight
+          ? '<svg class="i ico-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+          : '<svg class="i ico-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>';
+      }
+    } catch (_) {}
+  }
+
   function initAll() {
     enforceSignatureIntegrity();
+    syncThemeToggleIcon();
     enforceTemuButtonRemoval();
     initTemuReviewEnhancements();
     initExportProtection();
@@ -1851,11 +1852,21 @@
     initAiStudioLaunchers();
     initLifecycleFlush();
 
+    const themeBtn = document.getElementById('themeToggleBtn');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        setTimeout(syncThemeToggleIcon, 0);
+        setTimeout(syncThemeToggleIcon, 60);
+      });
+      new MutationObserver(() => syncThemeToggleIcon()).observe(themeBtn, { childList: true, attributes: true });
+    }
+
     const observer = new MutationObserver(() => {
       enforceSignatureIntegrity();
+      syncThemeToggleIcon();
       enforceTemuButtonRemoval();
     });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-watermark', 'data-owner'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-watermark', 'data-owner'] });
   }
 
   if (document.readyState === 'loading') {
