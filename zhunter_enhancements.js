@@ -1,0 +1,1780 @@
+/**
+ * ZHunter PRO - Version 9.9.5 Enhancements & Temu Workflow Engine
+ * 
+ * Features & Fixes:
+ * 1. Cleanly hide Temu export buttons from top header and bulk view.
+ * 2. Permanent Universal State & Storage Synchronization (BulkState, MasterUIState/Library, IndexedDB).
+ *    - Instant writes to chrome.storage.local without losing edits on extension cancel / tab close.
+ *    - Dual-Key matching (ID and clean normalized URL) to bridge Bulk Hunt and Master Sheet.
+ * 3. Temu Review Studio Instant Actions (In-place Delete & Paste, <10ms response, ZERO card collapse).
+ * 4. Card Expansion Preservation: Keeps cards open while editing images/titles.
+ * 5. Device Image Upload & Replace across all modals (Review Studio, Edit Modal, Stepper, Lightbox).
+ * 6. High-Performance Canvas PNG & Compression Engine (resizes massive clipboard images to prevent lag).
+ * 7. Multi-Host Public Image Uploader (Catbox + Tmpfiles) ensuring replaced images export cleanly to Temu.
+ * 8. Simple, manual AI site launchers (Flow, ChatGPT, Gemini).
+ */
+
+(function () {
+  'use strict';
+
+  // Hidden owner signature / watermark
+  window.__ZHUNTER_ARISE_OWNER__ = 'Basit';
+  try {
+    document.documentElement.dataset.zhWatermark = 'Basit';
+  } catch (_) {}
+
+  // ══════════════════════════════════════════════════════════════
+  // 1. HELPERS: URL NORMALIZATION & CANVAS COMPRESSION
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * Normalize product URLs to match products between Bulk Hunt and Master Sheet.
+   * Strips tracking params, query strings, and trailing slashes.
+   */
+  function normalizeUrl(u) {
+    if (!u || typeof u !== 'string') return '';
+    try {
+      const urlObj = new URL(u);
+      // Remove query parameters and hash for clean product URL comparison
+      return (urlObj.origin + urlObj.pathname).toLowerCase().replace(/\/+$/, '');
+    } catch (e) {
+      return u.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
+    }
+  }
+
+  /**
+   * Compress and downscale an image Data URL to max dimensions and JPEG quality.
+   * Prevents 10MB-20MB clipboard bitmaps from freezing the extension UI and storage.
+   */
+  function compressImage(dataUrl, maxDim = 1200, quality = 0.85) {
+    return new Promise((resolve) => {
+      if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        resolve(dataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        // If already small enough, skip re-encoding
+        if (width <= maxDim && height <= maxDim && dataUrl.length < 350000) {
+          resolve(dataUrl);
+          return;
+        }
+
+        if (width > height) {
+          if (width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          }
+        } else {
+          if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        // Fill white background so transparent PNG/WebP images don't turn black in JPEG
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        try {
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed);
+        } catch (e) {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  /**
+   * Copy any text string to system clipboard with dual fallback.
+   */
+  async function copyTextToClipboard(text) {
+    if (!text || typeof text !== 'string') return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {
+      console.warn('[ZHunter] navigator.clipboard.writeText failed:', e);
+    }
+
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const res = document.execCommand('copy');
+      ta.remove();
+      return res;
+    } catch (e) {
+      console.error('[ZHunter] execCommand copy failed:', e);
+      return false;
+    }
+  }
+
+  /**
+   * Convert any image URL / blob / dataURL to image/png Blob using Canvas
+   * and write it directly to the system clipboard.
+   */
+  async function copyImageToClipboard(src) {
+    if (!src) return false;
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      await new Promise((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => {
+          fetch(src)
+            .then(res => res.blob())
+            .then(blob => {
+              const url = URL.createObjectURL(blob);
+              img.onload = () => {
+                URL.revokeObjectURL(url);
+                resolve();
+              };
+              img.onerror = reject;
+              img.src = url;
+            })
+            .catch(reject);
+        };
+        img.src = src;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width || 800;
+      canvas.height = img.naturalHeight || img.height || 800;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+
+      const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!pngBlob) throw new Error('Canvas blob generation failed');
+
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': pngBlob })
+      ]);
+      return true;
+    } catch (err) {
+      console.warn('[ZHunter] Direct canvas clipboard copy failed:', err);
+      return await copyTextToClipboard(src);
+    }
+  }
+
+  /**
+   * Robust Multi-Stage Clipboard Reader:
+   * 1. Direct navigator.clipboard.read() for binary image blobs (PNG, JPEG, WEBP).
+   * 2. Direct navigator.clipboard.readText() for image URLs (http/https) or data URLs.
+   * 3. Synthetic paste event via hidden contenteditable element (bypasses async clipboard restrictions).
+   */
+  async function readImageFromClipboard() {
+    // ── STAGE 1: Direct navigator.clipboard.read() ──
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const type = item.types.find(t => t.startsWith('image/'));
+          if (type) {
+            const blob = await item.getType(type);
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+            if (dataUrl) return dataUrl;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[ZHunter] navigator.clipboard.read() failed:', err);
+    }
+
+    // ── STAGE 2: Direct navigator.clipboard.readText() ──
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        const text = (await navigator.clipboard.readText() || '').trim();
+        if (text) {
+          // If it's already a Base64 data URL
+          if (/^data:image\/[a-z0-9.+_-]+;base64,/i.test(text)) {
+            return text;
+          }
+          // If it's an HTTP/HTTPS image URL
+          if (/^https?:\/\/.+/i.test(text)) {
+            try {
+              const headResp = await fetch(text, { method: 'GET', mode: 'cors' });
+              const blob = await headResp.blob();
+              if (blob && blob.type.startsWith('image/')) {
+                return await new Promise((res, rej) => {
+                  const r = new FileReader();
+                  r.onload = () => res(r.result);
+                  r.onerror = rej;
+                  r.readAsDataURL(blob);
+                });
+              }
+            } catch (e) {
+              if (/\.(png|jpe?g|webp|gif|bmp|svg)(\?.*)?$/i.test(text) || text.includes('media-amazon.com') || text.includes('alicdn.com') || text.includes('walmartimages.com')) {
+                return text;
+              }
+            }
+            return text;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[ZHunter] navigator.clipboard.readText() failed:', err);
+    }
+
+    // ── STAGE 3: Synthetic paste via hidden contenteditable ──
+    try {
+      const pasteData = await new Promise((resolve) => {
+        const el = document.createElement('div');
+        el.contentEditable = 'true';
+        el.style.position = 'fixed';
+        el.style.left = '-9999px';
+        el.style.top = '0';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.focus();
+
+        let handled = false;
+        const onPaste = async (e) => {
+          if (handled) return;
+          handled = true;
+          document.removeEventListener('paste', onPaste);
+          el.remove();
+
+          if (e.clipboardData && e.clipboardData.items) {
+            for (const item of e.clipboardData.items) {
+              if (item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(reader.result);
+                  reader.onerror = () => resolve(null);
+                  reader.readAsDataURL(file);
+                  return;
+                }
+              }
+            }
+            const txt = (e.clipboardData.getData('text/plain') || '').trim();
+            if (txt && (/^data:image\//i.test(txt) || /^https?:\/\//i.test(txt))) {
+              resolve(txt);
+              return;
+            }
+          }
+          resolve(null);
+        };
+
+        document.addEventListener('paste', onPaste, { once: true });
+        const success = document.execCommand('paste');
+        if (!success) {
+          setTimeout(() => {
+            if (!handled) {
+              handled = true;
+              document.removeEventListener('paste', onPaste);
+              el.remove();
+              resolve(null);
+            }
+          }, 300);
+        }
+      });
+
+      if (pasteData) return pasteData;
+    } catch (err) {
+      console.warn('[ZHunter] Synthetic execCommand paste failed:', err);
+    }
+
+    return null;
+  }
+
+  /**
+   * Open native file picker to select image(s) from local device.
+   */
+  function pickImagesFromDevice(multiple = false) {
+    return new Promise(resolve => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/*';
+      input.multiple = multiple;
+      input.style.display = 'none';
+
+      input.onchange = async () => {
+        const files = Array.from(input.files || []);
+        if (!files.length) {
+          resolve([]);
+          return;
+        }
+
+        const dataUrls = [];
+        for (const file of files) {
+          try {
+            const dataUrl = await new Promise((res, rej) => {
+              const reader = new FileReader();
+              reader.onload = () => res(reader.result);
+              reader.onerror = rej;
+              reader.readAsDataURL(file);
+            });
+            dataUrls.push(dataUrl);
+          } catch (e) {
+            console.error('[ZHunter] File read error:', e);
+          }
+        }
+        resolve(dataUrls);
+      };
+
+      input.oncancel = () => resolve([]);
+      document.body.appendChild(input);
+      input.click();
+      setTimeout(() => input.remove(), 60000);
+    });
+  }
+
+  /**
+   * Show toast safely.
+   */
+  function showToast(msg, type = 'ok') {
+    if (typeof window.toast === 'function') {
+      window.toast(msg, type);
+    } else {
+      console.log(`[ZHunter ${type}]: ${msg}`);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 2. PERMANENT PRODUCT SYNCHRONIZATION ENGINE (LIBRARY + BULK)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * Helper to find a product across any available in-memory store by ID or URL.
+   */
+  function getProductById(productId) {
+    if (!productId) return null;
+    let prod = window.BulkState?.results?.find(x => x.id === productId);
+    if (!prod) prod = window.MasterUIState?.allRows?.find(x => x.id === productId);
+    if (!prod && window.TemuSheetRows) prod = window.TemuSheetRows.find(x => x.id === productId);
+    return prod;
+  }
+
+  let _syncWriteQueue = Promise.resolve();
+
+  function enqueueMasterWrite(task) {
+    const next = _syncWriteQueue.then(task, task);
+    _syncWriteQueue = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * Universal Synchronizer:
+   * Permanently and IMMEDIATELY updates a product across ALL states:
+   * 1. window.BulkState.results (Bulk Hunt session)
+   * 2. window.MasterUIState.allRows (Library in-memory)
+   * 3. chrome.storage.local (MASTER_KEY - Library persistent storage on disk!)
+   * 4. IndexedDB (ZHunterMedia -> images)
+   * 5. Live re-renders the Library tab if visible.
+   */
+  async function syncProductEverywhere(productId, updates = {}) {
+    if (!productId && !updates.url) return false;
+
+    // 1. Resolve product reference and its URL
+    const product = getProductById(productId);
+    const targetUrl = updates.url || product?.url || '';
+    const cleanTargetUrl = normalizeUrl(targetUrl);
+
+    // 2. Immediately update in-memory BulkState.results
+    try {
+      if (window.BulkState?.results && Array.isArray(window.BulkState.results)) {
+        const bItem = window.BulkState.results.find(x => 
+          x.id === productId || 
+          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
+        );
+        if (bItem) {
+          if (updates.images) bItem.images = [...updates.images];
+          if (updates.title !== undefined) bItem.title = updates.title;
+          if (updates.price !== undefined) bItem.price = updates.price;
+          if (updates.category !== undefined) bItem.category = updates.category;
+        }
+      }
+    } catch (e) {
+      console.warn('[ZHunter] BulkState sync warning:', e);
+    }
+
+    // 3. Immediately update in-memory MasterUIState.allRows
+    try {
+      if (window.MasterUIState?.allRows && Array.isArray(window.MasterUIState.allRows)) {
+        const mItem = window.MasterUIState.allRows.find(x => 
+          x.id === productId || 
+          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
+        );
+        if (mItem) {
+          if (updates.images) mItem.images = [...updates.images];
+          if (updates.title !== undefined) mItem.title = updates.title;
+          if (updates.price !== undefined) mItem.price = updates.price;
+          if (updates.category !== undefined) mItem.category = updates.category;
+        }
+      }
+    } catch (e) {
+      console.warn('[ZHunter] MasterUIState sync warning:', e);
+    }
+
+    // 4. Update window.TemuSheetRows
+    try {
+      if (window.TemuSheetRows && Array.isArray(window.TemuSheetRows)) {
+        const tItem = window.TemuSheetRows.find(x => 
+          x.id === productId || 
+          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
+        );
+        if (tItem) {
+          if (updates.images) tItem.images = [...updates.images];
+          if (updates.title !== undefined) tItem.title = updates.title;
+          if (updates.price !== undefined) tItem.price = updates.price;
+          if (updates.category !== undefined) tItem.category = updates.category;
+        }
+      }
+    } catch (e) {
+      console.warn('[ZHunter] TemuSheetRows sync warning:', e);
+    }
+
+    // 5. CRITICAL: Persist IMMEDIATELY to chrome.storage.local (MASTER_KEY for Library!)
+    // Serialized via enqueueMasterWrite so concurrent edits never overwrite each other.
+    try {
+      if (typeof window.getMasterRows === 'function' && typeof window.setMasterRows === 'function') {
+        await enqueueMasterWrite(async () => {
+          const masterRows = await window.getMasterRows();
+          if (Array.isArray(masterRows)) {
+            let matched = masterRows.find(x => 
+              x.id === productId || 
+              (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
+            );
+
+            if (matched) {
+              // Update existing product in Library
+              if (updates.images) matched.images = [...updates.images];
+              if (updates.title !== undefined) matched.title = updates.title;
+              if (updates.price !== undefined) matched.price = updates.price;
+              if (updates.category !== undefined) matched.category = updates.category;
+            } else if (product && (product.title || updates.title)) {
+              // If product was in Bulk Hunt but not yet in Library, add it to Library now!
+              const newRow = {
+                id: (productId && productId.startsWith('m_')) ? productId : ('m_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8)),
+                title: updates.title !== undefined ? updates.title : (product.title || ''),
+                url: targetUrl || product.url || '',
+                platform: product.platform || 'other',
+                price: updates.price !== undefined ? updates.price : (product.price || ''),
+                images: updates.images ? [...updates.images] : (Array.isArray(product.images) ? [...product.images] : []),
+                date: new Date().toISOString()
+              };
+              masterRows.unshift(newRow);
+            }
+
+            // Write directly to disk (chrome.storage.local)
+            await window.setMasterRows(masterRows);
+
+            // Keep MasterUIState.allRows in sync
+            if (window.MasterUIState) {
+              window.MasterUIState.allRows = masterRows;
+            }
+
+            // Live update Library UI if rendered
+            if (typeof window.filterAndRenderMasterRows === 'function') {
+              window.filterAndRenderMasterRows();
+            }
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('[ZHunter] Direct Master storage save error:', err);
+    }
+
+    // 6. Update IndexedDB (ZHunterMedia -> images)
+    if (updates.images) {
+      try {
+        const req = indexedDB.open('ZHunterMedia', 1);
+        req.onsuccess = (ev) => {
+          const db = ev.target.result;
+          if (db.objectStoreNames.contains('images')) {
+            const tx = db.transaction('images', 'readwrite');
+            const store = tx.objectStore('images');
+            store.put({ id: productId, images: updates.images });
+            if (cleanTargetUrl) {
+              store.put({ id: cleanTargetUrl, images: updates.images });
+            }
+          }
+        };
+      } catch (e) {
+        console.warn('[ZHunter] IndexedDB sync warning:', e);
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Helper mapped directly to syncProductEverywhere.
+   */
+  async function persistProductImageUpdate(productId, imgIndex, newUrlOrDataUrl) {
+    const prod = getProductById(productId);
+    if (prod && Array.isArray(prod.images)) {
+      prod.images[imgIndex] = newUrlOrDataUrl;
+      return await syncProductEverywhere(productId, { images: prod.images, url: prod.url });
+    }
+    return false;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 3. TEMU REVIEW STUDIO ENGINE: INSTANT ACTIONS & ZERO COLLAPSE
+  // ══════════════════════════════════════════════════════════════
+
+  const TemuOpenCards = new Set();
+  let _titleInputCommitTimer = null;
+
+  function initTemuReviewEnhancements() {
+    const reviewList = document.getElementById('temuReviewList');
+    if (!reviewList) return;
+
+    // ── 1. Track card open/closed state on header click ──────────
+    reviewList.addEventListener('click', (e) => {
+      const row = e.target.closest('.temu-rv-collapsed-row');
+      if (!row) return;
+
+      // Skip if clicking inputs, buttons, checkboxes, or delete buttons inside header
+      if (
+        e.target.closest('.temu-rv-chk-wrap') ||
+        e.target.closest('.temu-rv-edit-wrap') ||
+        e.target.closest('.temu-rv-del-btn') ||
+        e.target.closest('input') ||
+        e.target.closest('button')
+      ) {
+        return;
+      }
+
+      const card = row.closest('.temu-rv-card');
+      const productId = card?.dataset.id;
+      if (!productId) return;
+
+      setTimeout(() => {
+        const expanded = card.querySelector('.temu-rv-expanded');
+        if (expanded && !expanded.classList.contains('hidden')) {
+          TemuOpenCards.add(productId);
+        } else {
+          TemuOpenCards.delete(productId);
+        }
+      }, 10);
+    });
+
+    // ── 2. Helper to restore open state for all open cards ───────
+    function restoreOpenCards() {
+      document.querySelectorAll('#temuReviewList .temu-rv-card').forEach(card => {
+        const pId = card.dataset.id;
+        if (pId && TemuOpenCards.has(pId)) {
+          card.classList.add('open');
+          const exp = card.querySelector('.temu-rv-expanded');
+          if (exp) exp.classList.remove('hidden');
+          const caret = card.querySelector('.temu-rv-chev, .temu-rv-caret');
+          if (caret) caret.style.transform = 'rotate(180deg)';
+        }
+      });
+    }
+
+    // ── 3. Intercept window.temuRenderReview to preserve expansion
+    if (typeof window.temuRenderReview === 'function') {
+      const origRenderReview = window.temuRenderReview;
+      window.temuRenderReview = async function (...args) {
+        document.querySelectorAll('#temuReviewList .temu-rv-card').forEach(card => {
+          const exp = card.querySelector('.temu-rv-expanded');
+          if (exp && !exp.classList.contains('hidden') && card.dataset.id) {
+            TemuOpenCards.add(card.dataset.id);
+          }
+        });
+
+        const res = await origRenderReview.apply(this, args);
+
+        restoreOpenCards();
+        enhanceAllReviewCards();
+        return res;
+      };
+    }
+
+    // ── 4. Inject Buttons: Device Replace + Copy Title (Expanded & Collapsed) ───
+    function enhanceAllReviewCards() {
+      // A) Inject Device Replace button on all thumbnails
+      document.querySelectorAll('#temuReviewList .temu-rv-img-item').forEach(item => {
+        const actions = item.querySelector('.temu-rv-img-actions');
+        if (!actions || actions.querySelector('.temu-device-replace-btn')) return;
+
+        const delBtn = actions.querySelector('button[data-action="del"], .btn-danger');
+        const iidx = delBtn?.dataset?.iidx || item.dataset?.iidx || '0';
+
+        const devBtn = document.createElement('button');
+        devBtn.type = 'button';
+        devBtn.className = 'temu-rv-img-btn temu-device-replace-btn';
+        devBtn.dataset.action = 'device_replace';
+        devBtn.dataset.iidx = iidx;
+        devBtn.title = 'Replace with image from PC';
+        devBtn.innerHTML = '📁';
+        devBtn.style.color = 'var(--accent, #6366f1)';
+
+        const pasteBtn = actions.querySelector('button[data-action="paste_img"]');
+        if (pasteBtn && pasteBtn.parentNode) {
+          pasteBtn.parentNode.insertBefore(devBtn, pasteBtn.nextSibling);
+        } else {
+          actions.appendChild(devBtn);
+        }
+      });
+
+      // B) Inject "📋 Copy Title" button inside expanded title wrap
+      document.querySelectorAll('#temuReviewList .temu-rv-title-wrap').forEach(wrap => {
+        if (wrap.querySelector('.temu-rv-copy-title-btn')) return;
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-xs temu-rv-copy-title-btn';
+        copyBtn.dataset.action = 'copy_title';
+        copyBtn.title = 'Copy full title to clipboard';
+        copyBtn.innerHTML = '📋 Copy';
+        copyBtn.style.display = 'inline-flex';
+        copyBtn.style.alignItems = 'center';
+        copyBtn.style.gap = '3px';
+        copyBtn.style.fontSize = '11px';
+        copyBtn.style.padding = '2px 8px';
+        copyBtn.style.marginLeft = '4px';
+        copyBtn.style.background = 'rgba(255, 255, 255, 0.08)';
+        copyBtn.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+        copyBtn.style.borderRadius = '4px';
+        copyBtn.style.color = '#e2e8f0';
+        copyBtn.style.cursor = 'pointer';
+        copyBtn.style.flexShrink = '0';
+        copyBtn.style.transition = 'all 0.15s ease';
+
+        wrap.appendChild(copyBtn);
+      });
+
+      // C) Inject sleek inline copy button in collapsed header next to title snippet
+      document.querySelectorAll('#temuReviewList .temu-rv-collapsed-row').forEach(row => {
+        if (row.querySelector('.temu-rv-quick-copy-title')) return;
+
+        const snippet = row.querySelector('.temu-rv-title-snippet');
+        if (!snippet) return;
+
+        snippet.title = 'Double click to copy title';
+
+        const quickCopy = document.createElement('button');
+        quickCopy.type = 'button';
+        quickCopy.className = 'temu-rv-quick-copy-title';
+        quickCopy.dataset.action = 'quick_copy_title';
+        quickCopy.title = 'Copy title to clipboard';
+        quickCopy.innerHTML = '📋';
+        quickCopy.style.background = 'none';
+        quickCopy.style.border = 'none';
+        quickCopy.style.cursor = 'pointer';
+        quickCopy.style.fontSize = '12px';
+        quickCopy.style.padding = '0 4px';
+        quickCopy.style.opacity = '0.75';
+        quickCopy.style.flexShrink = '0';
+        quickCopy.style.transition = 'opacity 0.2s';
+        quickCopy.onmouseover = () => quickCopy.style.opacity = '1';
+        quickCopy.onmouseout = () => quickCopy.style.opacity = '0.75';
+
+        snippet.parentNode.insertBefore(quickCopy, snippet.nextSibling);
+      });
+    }
+
+    // ── 5. CAPTURING CLICK HANDLER: In-Place Delete, Paste, Device, Main, Copy Title ──
+    reviewList.addEventListener('click', async (e) => {
+      // ──────────────────────────────────────────────────────────
+      // 0) COPY TITLE (EXPANDED BUTTON & COLLAPSED ICON)
+      // ──────────────────────────────────────────────────────────
+      const copyTitleBtn = e.target.closest('button[data-action="copy_title"], button[data-action="quick_copy_title"]');
+      if (copyTitleBtn && copyTitleBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const card = copyTitleBtn.closest('.temu-rv-card');
+        const productId = card?.dataset?.id;
+        const titleInp = card?.querySelector('.temu-rv-title-inp');
+        const snippet = card?.querySelector('.temu-rv-title-snippet');
+        const product = getProductById(productId);
+
+        const titleText = (titleInp?.value || product?.title || snippet?.textContent || '').trim();
+        if (titleText) {
+          const ok = await copyTextToClipboard(titleText);
+          if (ok) {
+            showToast('Title copied to clipboard! 📋', 'ok');
+            const origHtml = copyTitleBtn.innerHTML;
+            copyTitleBtn.innerHTML = '✅ Copied!';
+            setTimeout(() => { copyTitleBtn.innerHTML = origHtml; }, 1500);
+          } else {
+            showToast('Clipboard write failed', 'warn');
+          }
+        }
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // A) DELETE IMAGE (IN-PLACE, ZERO COLLAPSE, <5ms)
+      // ──────────────────────────────────────────────────────────
+      const delBtn = e.target.closest('button[data-action="del"], .temu-rv-img-item button.btn-danger');
+      if (delBtn && delBtn.closest('#temuReviewList')) {
+        const imgItem = delBtn.closest('.temu-rv-img-item');
+        const rawIdx = delBtn.dataset.iidx ?? imgItem?.dataset?.iidx;
+        const iidx = parseInt(rawIdx, 10);
+        if (!imgItem || !Number.isInteger(iidx)) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const card = delBtn.closest('.temu-rv-card');
+        const productId = card?.dataset.id;
+        const product = getProductById(productId);
+
+        if (!product || !Array.isArray(product.images)) {
+          showToast('Product images data not found', 'warn');
+          return;
+        }
+
+        if (iidx < 0 || iidx >= product.images.length) return;
+
+        if (product.images.length <= 1) {
+          showToast('Kam az kam ek image zaruri he!', 'warn');
+          return;
+        }
+
+        // Delete from array in-memory
+        product.images.splice(iidx, 1);
+
+        // Mark deleting and re-index remaining items synchronously so rapid clicks never desync
+        imgItem.dataset.deleting = '1';
+        imgItem.style.transition = 'all 0.12s ease-out';
+        imgItem.style.opacity = '0';
+        imgItem.style.transform = 'scale(0.8)';
+        imgItem.style.pointerEvents = 'none';
+        setTimeout(() => imgItem.remove(), 120);
+
+        const gallery = card.querySelector('.temu-rv-gallery');
+        if (gallery) {
+          const items = Array.from(gallery.querySelectorAll('.temu-rv-img-item')).filter(it => it.dataset.deleting !== '1');
+          items.forEach((it, newIdx) => {
+            it.dataset.iidx = newIdx;
+            const thumb = it.querySelector('.temu-rv-img-thumb');
+            if (thumb) {
+              thumb.alt = `img ${newIdx + 1}`;
+              thumb.classList.toggle('main-img', newIdx === 0);
+            }
+            it.querySelectorAll('button[data-iidx]').forEach(b => b.dataset.iidx = newIdx);
+            it.querySelectorAll('input[data-iidx]').forEach(inp => inp.dataset.iidx = newIdx);
+
+            const actions = it.querySelector('.temu-rv-img-actions');
+            if (actions && newIdx === 0) {
+              const existingMainLbl = it.querySelector('.temu-rv-img-main-lbl');
+              const existingMainBtn = it.querySelector('button[data-action="main"]');
+              if (existingMainBtn) existingMainBtn.remove();
+              if (!existingMainLbl) {
+                const lbl = document.createElement('span');
+                lbl.className = 'temu-rv-img-main-lbl';
+                lbl.textContent = 'Main';
+                actions.prepend(lbl);
+              }
+              const cardThumb = card.querySelector('.temu-rv-thumb');
+              if (cardThumb && product.images[0]) {
+                cardThumb.src = product.images[0];
+              }
+            }
+          });
+        }
+
+        // Update card header image count badge: "Images (N)"
+        const imgCountSpan = card.querySelector('.temu-rv-imgs-lbl, .temu-rv-imgs-section span');
+        if (imgCountSpan) {
+          imgCountSpan.textContent = `Images (${product.images.length})`;
+        }
+
+        // Universal permanent sync (Library + Bulk)
+        await syncProductEverywhere(productId, { images: product.images, url: product.url });
+
+        if (productId) TemuOpenCards.add(productId);
+        showToast('Image removed ✓', 'ok');
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // B) PASTE IMAGE (MULTI-STAGE CLIPBOARD, ZERO COLLAPSE, <50ms)
+      // ──────────────────────────────────────────────────────────
+      const pasteBtn = e.target.closest('button[data-action="paste_img"]');
+      if (pasteBtn && pasteBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const card = pasteBtn.closest('.temu-rv-card');
+        const productId = card?.dataset.id;
+        const imgItem = pasteBtn.closest('.temu-rv-img-item');
+        const iidx = parseInt(pasteBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
+        const product = getProductById(productId);
+
+        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) {
+          showToast('Product images data not found', 'warn');
+          return;
+        }
+
+        const origText = pasteBtn.innerHTML;
+        pasteBtn.innerHTML = '⏳';
+        pasteBtn.disabled = true;
+
+        try {
+          let rawDataUrl = await readImageFromClipboard();
+
+          // If still null, prompt user with easy URL input or direct device picker fallback
+          if (!rawDataUrl) {
+            const pastedInput = window.prompt("Clipboard me direct image nahi mili. Image ka URL (Link) paste karein ya Cancel karke PC se image select karein:");
+            if (pastedInput && pastedInput.trim()) {
+              rawDataUrl = pastedInput.trim();
+            } else {
+              // Open device file picker directly as fallback!
+              const chosen = await pickImagesFromDevice(false);
+              if (chosen && chosen.length && chosen[0]) {
+                rawDataUrl = chosen[0];
+              }
+            }
+          }
+
+          if (!rawDataUrl) {
+            showToast('Koi image select nahi ki gayi.', 'warn');
+            return;
+          }
+
+          // If it's a data URL, compress large bitmaps
+          let dataUrl = rawDataUrl;
+          if (typeof rawDataUrl === 'string' && rawDataUrl.startsWith('data:image/')) {
+            dataUrl = await compressImage(rawDataUrl, 1200, 0.85);
+          }
+
+          // Re-resolve current index in case user reordered/deleted while picker was open
+          const curIdx = parseInt(pasteBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
+          const targetIdx = (Number.isInteger(curIdx) && curIdx >= 0 && curIdx < product.images.length) ? curIdx : Math.min(iidx, product.images.length - 1);
+
+          // Update in-place in DOM instantly
+          const thumbImg = imgItem?.querySelector('.temu-rv-img-thumb');
+          if (thumbImg) thumbImg.src = dataUrl;
+
+          if (targetIdx === 0) {
+            const cardThumb = card.querySelector('.temu-rv-thumb');
+            if (cardThumb) cardThumb.src = dataUrl;
+          }
+
+          // Update product in-memory
+          product.images[targetIdx] = dataUrl;
+
+          // Universal permanent sync (Library + Bulk)
+          await syncProductEverywhere(productId, { images: product.images, url: product.url });
+
+          if (productId) TemuOpenCards.add(productId);
+          showToast('Image pasted! ✅', 'ok');
+
+          // If it's a dataUrl, upload in background to get a public direct URL for Temu
+          if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+            if (typeof window.uploadImageToPublicHost === 'function') {
+              window.uploadImageToPublicHost(dataUrl).then(async (publicUrl) => {
+                if (publicUrl && typeof publicUrl === 'string' && /^https?:\/\//i.test(publicUrl)) {
+                  const latestIdx = product.images.indexOf(dataUrl);
+                  if (latestIdx === -1) return;
+                  product.images[latestIdx] = publicUrl;
+                  await syncProductEverywhere(productId, { images: product.images, url: product.url });
+                  if (thumbImg && thumbImg.isConnected) thumbImg.src = publicUrl;
+                  if (latestIdx === 0) {
+                    const cardThumb = card.querySelector('.temu-rv-thumb');
+                    if (cardThumb) cardThumb.src = publicUrl;
+                  }
+                  showToast('Public image URL ready! 🌐', 'ok');
+                }
+              }).catch(err => {
+                console.warn('[ZHunter] Background upload warning:', err);
+              });
+            }
+          }
+        } finally {
+          pasteBtn.innerHTML = origText;
+          pasteBtn.disabled = false;
+        }
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // C) DEVICE REPLACE IMAGE (IN-PLACE, ZERO COLLAPSE, <50ms)
+      // ──────────────────────────────────────────────────────────
+      const devBtn = e.target.closest('button[data-action="device_replace"]');
+      if (devBtn && devBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const card = devBtn.closest('.temu-rv-card');
+        const productId = card?.dataset.id;
+        const imgItem = devBtn.closest('.temu-rv-img-item');
+        const iidx = parseInt(devBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
+        const product = getProductById(productId);
+
+        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) {
+          showToast('Product images data not found', 'warn');
+          return;
+        }
+
+        const chosen = await pickImagesFromDevice(false);
+        if (!chosen.length || !chosen[0]) return;
+
+        const dataUrl = await compressImage(chosen[0], 1200, 0.85);
+        const curIdx = parseInt(devBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
+        const targetIdx = (Number.isInteger(curIdx) && curIdx >= 0 && curIdx < product.images.length) ? curIdx : Math.min(iidx, product.images.length - 1);
+
+        // Update in DOM
+        const thumbImg = imgItem?.querySelector('.temu-rv-img-thumb');
+        if (thumbImg) thumbImg.src = dataUrl;
+
+        if (targetIdx === 0) {
+          const cardThumb = card.querySelector('.temu-rv-thumb');
+          if (cardThumb) cardThumb.src = dataUrl;
+        }
+
+        // Update product
+        product.images[targetIdx] = dataUrl;
+
+        // Universal permanent sync (Library + Bulk)
+        await syncProductEverywhere(productId, { images: product.images, url: product.url });
+
+        if (productId) TemuOpenCards.add(productId);
+        showToast('Image replaced from device! Uploading in background...', 'ok');
+
+        // Background upload
+        if (typeof window.uploadImageToPublicHost === 'function') {
+          window.uploadImageToPublicHost(dataUrl).then(async (publicUrl) => {
+            if (publicUrl && typeof publicUrl === 'string' && /^https?:\/\//i.test(publicUrl)) {
+              const latestIdx = product.images.indexOf(dataUrl);
+              if (latestIdx === -1) return;
+              product.images[latestIdx] = publicUrl;
+              await syncProductEverywhere(productId, { images: product.images, url: product.url });
+              if (thumbImg && thumbImg.isConnected) thumbImg.src = publicUrl;
+              if (latestIdx === 0) {
+                const cardThumb = card.querySelector('.temu-rv-thumb');
+                if (cardThumb) cardThumb.src = publicUrl;
+              }
+              showToast('Public image URL ready! ✓', 'ok');
+            }
+          }).catch(err => {
+            console.warn('[ZHunter] Background upload warning:', err);
+          });
+        }
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // D) SET MAIN IMAGE (IN-PLACE, ZERO COLLAPSE)
+      // ──────────────────────────────────────────────────────────
+      const mainBtn = e.target.closest('button[data-action="main"]');
+      if (mainBtn && mainBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const card = mainBtn.closest('.temu-rv-card');
+        const productId = card?.dataset.id;
+        const clickedItem = mainBtn.closest('.temu-rv-img-item');
+        const iidx = parseInt(mainBtn.dataset.iidx ?? clickedItem?.dataset?.iidx, 10);
+        const product = getProductById(productId);
+
+        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx <= 0 || iidx >= product.images.length) return;
+
+        const moved = product.images.splice(iidx, 1)[0];
+        product.images.unshift(moved);
+
+        const gallery = card.querySelector('.temu-rv-gallery');
+        if (gallery && clickedItem) {
+          gallery.prepend(clickedItem);
+
+          const items = gallery.querySelectorAll('.temu-rv-img-item');
+          items.forEach((it, newIdx) => {
+            it.dataset.iidx = newIdx;
+            it.querySelectorAll('button[data-iidx]').forEach(b => b.dataset.iidx = newIdx);
+            const thumb = it.querySelector('.temu-rv-img-thumb');
+            const actions = it.querySelector('.temu-rv-img-actions');
+            if (thumb) {
+              if (newIdx === 0) thumb.classList.add('main-img');
+              else thumb.classList.remove('main-img');
+            }
+            if (actions) {
+              it.querySelectorAll('.temu-rv-img-main-lbl').forEach(l => l.remove());
+              it.querySelectorAll('button[data-action="main"]').forEach(b => b.remove());
+              if (newIdx === 0) {
+                const lbl = document.createElement('span');
+                lbl.className = 'temu-rv-img-main-lbl';
+                lbl.textContent = 'Main';
+                actions.prepend(lbl);
+              } else {
+                const setMainBtn = document.createElement('button');
+                setMainBtn.type = 'button';
+                setMainBtn.className = 'temu-rv-img-btn';
+                setMainBtn.dataset.action = 'main';
+                setMainBtn.dataset.iidx = newIdx;
+                setMainBtn.title = 'Set as main product image';
+                setMainBtn.textContent = 'Main';
+                actions.prepend(setMainBtn);
+              }
+            }
+          });
+
+          const cardThumb = card.querySelector('.temu-rv-thumb');
+          if (cardThumb && product.images[0]) {
+            cardThumb.src = product.images[0];
+          }
+        }
+
+        await syncProductEverywhere(productId, { images: product.images, url: product.url });
+        if (productId) TemuOpenCards.add(productId);
+        showToast('Main image set! ✓', 'ok');
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // E) AI OPTIMIZE TITLE (DETECT COMPLETION & PERMANENT SYNC)
+      // ──────────────────────────────────────────────────────────
+      const aiBtn = e.target.closest('.temu-rv-ai-btn');
+      if (aiBtn && aiBtn.closest('#temuReviewList')) {
+        const card = aiBtn.closest('.temu-rv-card');
+        const productId = card?.dataset.id;
+        const titleInp = card?.querySelector('.temu-rv-title-inp');
+        const oldVal = titleInp?.value || '';
+        const product = getProductById(productId);
+
+        // Monitor title input for Groq API response landing
+        let checks = 0;
+        const checkInterval = setInterval(async () => {
+          checks++;
+          if (titleInp && titleInp.value && titleInp.value !== oldVal) {
+            clearInterval(checkInterval);
+            const generatedTitle = titleInp.value;
+            const snippet = card.querySelector('.temu-rv-title-snippet');
+            if (snippet) snippet.textContent = generatedTitle;
+            await syncProductEverywhere(productId, { title: generatedTitle, url: product?.url });
+            console.log('[ZHunter] AI Title synced to Library & Storage:', generatedTitle);
+          } else if (checks > 120) {
+            clearInterval(checkInterval);
+          }
+        }, 150);
+      }
+    }, true);
+
+    // ── 6. Dynamic Title & Price Sync (Input + Change + Blur) ────
+    reviewList.addEventListener('input', (e) => {
+      const card = e.target.closest('.temu-rv-card');
+      const productId = card?.dataset.id;
+      if (!productId) return;
+      const product = getProductById(productId);
+
+      if (e.target.classList.contains('temu-rv-title-inp')) {
+        const newTitle = e.target.value;
+        const snippet = card.querySelector('.temu-rv-title-snippet');
+        if (snippet) snippet.textContent = newTitle;
+
+        // In-memory instant update
+        if (product) product.title = newTitle;
+
+        // Debounced persistent storage commit
+        clearTimeout(_titleInputCommitTimer);
+        _titleInputCommitTimer = setTimeout(() => {
+          syncProductEverywhere(productId, { title: newTitle, url: product?.url });
+        }, 200);
+      } else if (e.target.classList.contains('temu-rv-price-inp')) {
+        const newPrice = e.target.value;
+        const badge = card.querySelector('.temu-rv-price-badge');
+        if (badge) badge.textContent = '$' + newPrice;
+        if (product) product.price = newPrice;
+      }
+    });
+
+    // Immediate commit on change / blur (when user finishes editing or clicks away)
+    reviewList.addEventListener('change', async (e) => {
+      const card = e.target.closest('.temu-rv-card');
+      const productId = card?.dataset.id;
+      if (!productId) return;
+      const product = getProductById(productId);
+
+      if (e.target.classList.contains('temu-rv-title-inp')) {
+        clearTimeout(_titleInputCommitTimer);
+        const newTitle = e.target.value;
+        await syncProductEverywhere(productId, { title: newTitle, url: product?.url });
+      } else if (e.target.classList.contains('temu-rv-price-inp')) {
+        const newPrice = e.target.value;
+        await syncProductEverywhere(productId, { price: newPrice, url: product?.url });
+      }
+    });
+
+    // ── 7. MutationObserver to keep cards open on external re-renders
+    const observer = new MutationObserver(() => {
+      restoreOpenCards();
+      enhanceAllReviewCards();
+    });
+    observer.observe(reviewList, { childList: true });
+
+    // ── 8. Global Keyboard Paste (Ctrl+V) on Review Studio ──
+    let _lastHoveredImgItem = null;
+    let _lastHoveredCard = null;
+
+    reviewList.addEventListener('mouseover', (e) => {
+      const item = e.target.closest('.temu-rv-img-item');
+      if (item) _lastHoveredImgItem = item;
+      const card = e.target.closest('.temu-rv-card');
+      if (card) _lastHoveredCard = card;
+    });
+
+    document.addEventListener('paste', async (e) => {
+      // Only handle if active in Review Studio and not typing inside an input/textarea
+      const reviewTab = document.getElementById('tab-temu-review');
+      const isReviewVisible = !reviewTab || !reviewTab.classList.contains('hidden');
+      if (!isReviewVisible) return;
+
+      const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+      if (activeTag === 'input' || activeTag === 'textarea') return;
+
+      const targetItem = _lastHoveredImgItem || document.querySelector('#temuReviewList .temu-rv-img-item:hover');
+      const targetCard = _lastHoveredCard || document.querySelector('#temuReviewList .temu-rv-card:hover');
+
+      const pasteBtn = targetItem?.querySelector('button[data-action="paste_img"]') || 
+                       targetCard?.querySelector('button[data-action="paste_img"]');
+      if (pasteBtn) {
+        pasteBtn.click();
+      }
+    });
+
+    enhanceAllReviewCards();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 4. TEMU EXPORT PROTECTION HOOK
+  // ══════════════════════════════════════════════════════════════
+
+  function initExportProtection() {
+    const exportBtn = document.getElementById('temuExportBtn');
+    if (!exportBtn) return;
+
+    exportBtn.addEventListener('click', async () => {
+      console.log('[ZHunter] Pre-export sync initiating...');
+      if (window.BulkState?.results && Array.isArray(window.BulkState.results)) {
+        for (const bItem of window.BulkState.results) {
+          const cleanBUrl = normalizeUrl(bItem.url);
+          const mItem = window.MasterUIState?.allRows?.find(x => 
+            x.id === bItem.id || 
+            (cleanBUrl && x.url && normalizeUrl(x.url) === cleanBUrl)
+          );
+          if (mItem) {
+            if (Array.isArray(mItem.images) && mItem.images.length) {
+              bItem.images = [...mItem.images];
+            }
+            if (mItem.title) bItem.title = mItem.title;
+            if (mItem.price) bItem.price = mItem.price;
+          }
+        }
+      }
+    }, true);
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 5. ENHANCE PRODUCT EDIT MODAL (#editModal & #editImagesGrid)
+  // ══════════════════════════════════════════════════════════════
+
+  function initEditModalEnhancements() {
+    const editGrid = document.getElementById('editImagesGrid');
+    const uploadBtn = document.getElementById('editAddDeviceImgBtn');
+    const pasteBtn = document.getElementById('editPasteImgBtn');
+    const editModal = document.getElementById('editModal');
+    const saveBtn = document.getElementById('saveEditBtn');
+    const editTitleInp = document.getElementById('editTitle');
+
+    // Title Copy Button in Edit Modal
+    if (editTitleInp) {
+      const lbl = editTitleInp.previousElementSibling;
+      if (lbl && !lbl.querySelector('.edit-title-copy-btn')) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'edit-title-copy-btn btn btn-ghost btn-xs';
+        copyBtn.innerHTML = '📋 Copy';
+        copyBtn.title = 'Copy title to clipboard';
+        copyBtn.style.fontSize = '10.5px';
+        copyBtn.style.padding = '1px 6px';
+        copyBtn.style.marginLeft = '8px';
+        copyBtn.style.cursor = 'pointer';
+        copyBtn.onclick = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const t = editTitleInp.value.trim();
+          if (t) {
+            const ok = await copyTextToClipboard(t);
+            if (ok) showToast('Title copied! 📋', 'ok');
+          }
+        };
+        lbl.appendChild(copyBtn);
+      }
+    }
+
+    if (!editGrid) return;
+
+    // Upload from Device button
+    if (uploadBtn) {
+      uploadBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const urls = await pickImagesFromDevice(true);
+        if (!urls.length) return;
+
+        if (Array.isArray(window.State?.editImages)) {
+          for (const u of urls) {
+            const comp = await compressImage(u, 1200, 0.85);
+            window.State.editImages.push(comp);
+          }
+          renderEnhancedEditImages();
+          showToast(`${urls.length} image(s) uploaded from device!`, 'ok');
+        }
+      };
+    }
+
+    // Paste Image button
+    if (pasteBtn) {
+      pasteBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pasteBtn.disabled = true;
+        pasteBtn.textContent = 'Pasting…';
+        try {
+          let dataUrl = await readImageFromClipboard();
+          if (!dataUrl) {
+            const pastedInput = window.prompt("Clipboard me direct image nahi mili. Image ka URL (Link) paste karein ya Cancel karke PC se image select karein:");
+            if (pastedInput && pastedInput.trim()) {
+              dataUrl = pastedInput.trim();
+            } else {
+              const chosen = await pickImagesFromDevice(false);
+              if (chosen && chosen.length && chosen[0]) dataUrl = chosen[0];
+            }
+          }
+          if (dataUrl) {
+            let comp = dataUrl;
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+              comp = await compressImage(dataUrl, 1200, 0.85);
+            }
+            if (Array.isArray(window.State?.editImages)) {
+              window.State.editImages.push(comp);
+              renderEnhancedEditImages();
+              showToast('Image pasted! ✅', 'ok');
+            }
+          }
+        } finally {
+          pasteBtn.disabled = false;
+          pasteBtn.textContent = '📋 Paste Image';
+        }
+      };
+    }
+
+    // Save Changes button permanent synchronization
+    if (saveBtn) {
+      saveBtn.addEventListener('click', async () => {
+        const editId = document.getElementById('editLinkId')?.value;
+        const editUrl = document.getElementById('editUrl')?.value;
+        const editTitle = document.getElementById('editTitle')?.value;
+        const editPrice = document.getElementById('editPrice')?.value;
+        const editCategory = document.getElementById('editCategory')?.value;
+        const editImages = window.State?.editImages || [];
+
+        if (editId || editUrl) {
+          await syncProductEverywhere(editId, {
+            url: editUrl,
+            title: editTitle,
+            price: editPrice,
+            category: editCategory,
+            images: editImages
+          });
+          showToast('Product saved permanently to Library! ✓', 'ok');
+        }
+      });
+    }
+
+    function renderEnhancedEditImages() {
+      if (!editGrid) return;
+      const images = window.State?.editImages || [];
+      editGrid.innerHTML = '';
+
+      if (!images.length) {
+        editGrid.innerHTML = '<span class="edit-imgs-empty">No images added yet</span>';
+        return;
+      }
+
+      images.forEach((imgUrl, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'edit-img-wrap';
+        wrap.dataset.index = idx;
+
+        const img = document.createElement('img');
+        img.src = imgUrl;
+        img.alt = `Product image ${idx + 1}`;
+        wrap.appendChild(img);
+
+        const overlay = document.createElement('div');
+        overlay.className = 'edit-img-overlay';
+
+        // 1. Replace from Device
+        const replaceBtn = document.createElement('button');
+        replaceBtn.type = 'button';
+        replaceBtn.className = 'edit-img-overlay-btn';
+        replaceBtn.innerHTML = '📁 Replace';
+        replaceBtn.title = 'Replace with image from device';
+        replaceBtn.onclick = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const chosen = await pickImagesFromDevice(false);
+          if (chosen.length && chosen[0]) {
+            const comp = await compressImage(chosen[0], 1200, 0.85);
+            window.State.editImages[idx] = comp;
+            img.src = comp;
+            showToast(`Image ${idx + 1} replaced from device!`, 'ok');
+          }
+        };
+
+        // 2. Paste
+        const pasteOverlayBtn = document.createElement('button');
+        pasteOverlayBtn.type = 'button';
+        pasteOverlayBtn.className = 'edit-img-overlay-btn';
+        pasteOverlayBtn.innerHTML = '📋 Paste';
+        pasteOverlayBtn.title = 'Paste from clipboard over this image';
+        pasteOverlayBtn.onclick = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          let dataUrl = await readImageFromClipboard();
+          if (!dataUrl) {
+            const pastedInput = window.prompt("Clipboard me direct image nahi mili. Image ka URL (Link) paste karein ya Cancel karke PC se image select karein:");
+            if (pastedInput && pastedInput.trim()) {
+              dataUrl = pastedInput.trim();
+            } else {
+              const chosen = await pickImagesFromDevice(false);
+              if (chosen && chosen.length && chosen[0]) dataUrl = chosen[0];
+            }
+          }
+          if (dataUrl) {
+            let comp = dataUrl;
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+              comp = await compressImage(dataUrl, 1200, 0.85);
+            }
+            window.State.editImages[idx] = comp;
+            img.src = comp;
+            showToast(`Image ${idx + 1} replaced! ✅`, 'ok');
+          }
+        };
+
+        // 3. Copy
+        const copyOverlayBtn = document.createElement('button');
+        copyOverlayBtn.type = 'button';
+        copyOverlayBtn.className = 'edit-img-overlay-btn';
+        copyOverlayBtn.innerHTML = '📋 Copy';
+        copyOverlayBtn.title = 'Copy this image to clipboard';
+        copyOverlayBtn.onclick = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const ok = await copyImageToClipboard(window.State.editImages[idx]);
+          if (ok) showToast(`Image ${idx + 1} copied to clipboard!`, 'ok');
+          else showToast('Failed to copy image', 'warn');
+        };
+
+        // 4. Delete
+        const delOverlayBtn = document.createElement('button');
+        delOverlayBtn.type = 'button';
+        delOverlayBtn.className = 'edit-img-overlay-btn btn-del';
+        delOverlayBtn.innerHTML = '🗑️ Delete';
+        delOverlayBtn.title = 'Remove this image';
+        delOverlayBtn.onclick = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.State.editImages.splice(idx, 1);
+          renderEnhancedEditImages();
+          showToast('Image removed', 'ok');
+        };
+
+        overlay.appendChild(replaceBtn);
+        overlay.appendChild(pasteOverlayBtn);
+        overlay.appendChild(copyOverlayBtn);
+        overlay.appendChild(delOverlayBtn);
+        wrap.appendChild(overlay);
+
+        editGrid.appendChild(wrap);
+      });
+    }
+
+    if (editModal) {
+      const observer = new MutationObserver(() => {
+        if (!editModal.classList.contains('hidden')) {
+          setTimeout(() => {
+            if (editGrid && (!editGrid.querySelector('.edit-img-overlay') || editGrid.querySelectorAll('.edit-img-wrap').length === 0)) {
+              if (Array.isArray(window.State?.editImages) && window.State.editImages.length) {
+                renderEnhancedEditImages();
+              }
+            }
+          }, 30);
+        }
+      });
+      observer.observe(editModal, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    window.zhunterRenderEditImages = renderEnhancedEditImages;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 6. ENHANCE AI STUDIO / STEPPER MODAL (#temuStepImgsContainer)
+  // ══════════════════════════════════════════════════════════════
+
+  function initStepperModalEnhancements() {
+    const container = document.getElementById('temuStepImgsContainer');
+    const prodNameEl = document.getElementById('temuStepProdName');
+
+    if (prodNameEl) {
+      prodNameEl.title = 'Click to copy product title';
+      prodNameEl.style.cursor = 'pointer';
+      prodNameEl.onclick = async () => {
+        const t = prodNameEl.textContent.trim();
+        if (t && t !== 'Product Title') {
+          const ok = await copyTextToClipboard(t);
+          if (ok) showToast('Product title copied! 📋', 'ok');
+        }
+      };
+    }
+
+    if (!container) return;
+
+    function enhanceStepperCards() {
+      const cards = container.querySelectorAll('.temu-step-img-card');
+      if (!cards.length) return;
+
+      cards.forEach((card, idx) => {
+        if (card.querySelector('.card-device-btn')) return;
+
+        const btnGroup = card.querySelector('div[style*="display:flex"], div[style*="display: flex"]') || card;
+
+        const deviceBtn = document.createElement('button');
+        deviceBtn.type = 'button';
+        deviceBtn.className = 'btn btn-ghost btn-xs card-device-btn';
+        deviceBtn.innerHTML = '📁 Device';
+        deviceBtn.title = 'Replace this image with a file from device';
+
+        deviceBtn.onclick = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          const chosen = await pickImagesFromDevice(false);
+          if (!chosen.length || !chosen[0]) return;
+          const dataUrl = await compressImage(chosen[0], 1200, 0.85);
+
+          const cardImg = card.querySelector('.card-img') || card.querySelector('img');
+          if (cardImg) cardImg.src = dataUrl;
+
+          const stepper = window.TemuImgStepper;
+          const currentJob = stepper?.queue?.[stepper.currentIndex];
+          const product = currentJob?.product;
+          const targetIndex = currentJob?.targetIndices?.[idx] !== undefined ? currentJob.targetIndices[idx] : idx;
+
+          if (product && Array.isArray(product.images)) {
+            product.images[targetIndex] = dataUrl;
+            await syncProductEverywhere(product.id, { images: product.images, url: product.url });
+          }
+
+          showToast(`Image ${targetIndex + 1} replaced from device!`, 'ok');
+          if (typeof window.temuStepSetStatus === 'function') {
+            window.temuStepSetStatus(`Image ${targetIndex + 1} replaced from device!`, 'ok');
+          }
+        };
+
+        const pasteBtn = card.querySelector('.card-paste-btn') || card.querySelector('button[title*="Paste"]');
+        if (pasteBtn && pasteBtn.parentNode) {
+          pasteBtn.parentNode.insertBefore(deviceBtn, pasteBtn.nextSibling);
+        } else {
+          btnGroup.appendChild(deviceBtn);
+        }
+      });
+    }
+
+    const observer = new MutationObserver(() => {
+      enhanceStepperCards();
+    });
+    observer.observe(container, { childList: true, subtree: true });
+
+    enhanceStepperCards();
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 7. ENHANCE LIGHTBOX MODAL (#lightboxModal)
+  // ══════════════════════════════════════════════════════════════
+
+  function initLightboxEnhancements() {
+    const lightboxImg = document.getElementById('lightboxImg');
+    const copyBtn = document.getElementById('lightboxCopyImgBtn');
+    const replaceDeviceBtn = document.getElementById('lightboxReplaceDeviceBtn');
+    const pasteBtn = document.getElementById('lightboxPasteImgBtn');
+
+    if (copyBtn) {
+      copyBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!lightboxImg || !lightboxImg.src) {
+          showToast('No image to copy', 'warn');
+          return;
+        }
+        copyBtn.textContent = 'Copying…';
+        const ok = await copyImageToClipboard(lightboxImg.src);
+        copyBtn.textContent = '📋 Copy Image';
+        if (ok) showToast('Image copied to clipboard as PNG!', 'ok');
+        else showToast('Failed to copy image', 'warn');
+      };
+    }
+
+    async function syncLightboxImageUpdate(prevSrc, newUrlOrDataUrl) {
+      const currentProdId = document.getElementById('editLinkId')?.value;
+      const currentProdUrl = document.getElementById('editUrl')?.value;
+      if (!currentProdId && !currentProdUrl) return;
+
+      const product = getProductById(currentProdId);
+      if (product && Array.isArray(product.images) && product.images.length > 0) {
+        const matchIdx = prevSrc ? product.images.indexOf(prevSrc) : -1;
+        const targetIdx = matchIdx !== -1 ? matchIdx : 0;
+        product.images[targetIdx] = newUrlOrDataUrl;
+        if (Array.isArray(window.State?.editImages) && targetIdx < window.State.editImages.length) {
+          window.State.editImages[targetIdx] = newUrlOrDataUrl;
+        }
+        await syncProductEverywhere(currentProdId || product.id, {
+          images: product.images,
+          url: currentProdUrl || product.url
+        });
+      } else {
+        await syncProductEverywhere(currentProdId, { images: [newUrlOrDataUrl], url: currentProdUrl });
+      }
+    }
+
+    if (replaceDeviceBtn) {
+      replaceDeviceBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = await pickImagesFromDevice(false);
+        if (!chosen.length || !chosen[0]) return;
+        const dataUrl = await compressImage(chosen[0], 1200, 0.85);
+        const prevSrc = lightboxImg?.src || '';
+
+        if (lightboxImg) lightboxImg.src = dataUrl;
+        await syncLightboxImageUpdate(prevSrc, dataUrl);
+        showToast('Image replaced from device!', 'ok');
+      };
+    }
+
+    if (pasteBtn) {
+      pasteBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pasteBtn.textContent = 'Pasting…';
+        try {
+          let dataUrl = await readImageFromClipboard();
+          if (!dataUrl) {
+            const pastedInput = window.prompt("Clipboard me direct image nahi mili. Image ka URL (Link) paste karein ya Cancel karke PC se image select karein:");
+            if (pastedInput && pastedInput.trim()) {
+              dataUrl = pastedInput.trim();
+            } else {
+              const chosen = await pickImagesFromDevice(false);
+              if (chosen && chosen.length && chosen[0]) dataUrl = chosen[0];
+            }
+          }
+          if (dataUrl) {
+            let comp = dataUrl;
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+              comp = await compressImage(dataUrl, 1200, 0.85);
+            }
+            const prevSrc = lightboxImg?.src || '';
+            if (lightboxImg) lightboxImg.src = comp;
+            await syncLightboxImageUpdate(prevSrc, comp);
+            showToast('Image replaced from clipboard! ✅', 'ok');
+          }
+        } finally {
+          pasteBtn.textContent = '📋 Paste';
+        }
+      };
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 8. SIMPLE MANUAL AI STUDIO LAUNCHERS (SKIP AUTOMATION)
+  // ══════════════════════════════════════════════════════════════
+
+  function initAiStudioLaunchers() {
+    const flowBtn = document.getElementById('temuStepFlowBtn');
+    const gptBtn = document.getElementById('temuStepGptBtn');
+    const geminiBtn = document.getElementById('temuStepGeminiBtn');
+    const lightboxFlowBtn = document.getElementById('lightboxFlowBtn');
+
+    async function handleAiLaunch(siteName, targetUrl, { copyPrompt = true } = {}) {
+      let copiedPrompt = false;
+      if (copyPrompt) {
+        const promptTxt = document.getElementById('temuStepPromptTxt')?.value?.trim();
+        if (promptTxt) {
+          copiedPrompt = await copyTextToClipboard(promptTxt);
+        }
+      }
+
+      try {
+        if (chrome?.tabs?.create) {
+          chrome.tabs.create({ url: targetUrl });
+        } else {
+          window.open(targetUrl, '_blank', 'noopener');
+        }
+      } catch (e) {
+        window.open(targetUrl, '_blank', 'noopener');
+      }
+
+      const statusEl = document.getElementById('temuStepStatus');
+      if (statusEl) {
+        statusEl.textContent = copiedPrompt
+          ? `${siteName} opened! Prompt copied to clipboard. Paste into ${siteName}, edit, then click 📋 Paste on the image card.`
+          : `${siteName} opened!`;
+      }
+      showToast(copiedPrompt ? `${siteName} opened! Prompt copied to clipboard.` : `${siteName} opened!`, 'ok');
+    }
+
+    if (flowBtn) {
+      flowBtn.addEventListener('click', (e) => {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        handleAiLaunch('Google Flow', 'https://flow.google.com/');
+      }, true);
+    }
+
+    if (gptBtn) {
+      gptBtn.addEventListener('click', (e) => {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        handleAiLaunch('ChatGPT', 'https://chatgpt.com/');
+      }, true);
+    }
+
+    if (geminiBtn) {
+      geminiBtn.addEventListener('click', (e) => {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        handleAiLaunch('Gemini', 'https://gemini.google.com/');
+      }, true);
+    }
+
+    if (lightboxFlowBtn) {
+      lightboxFlowBtn.addEventListener('click', async (e) => {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        const img = document.getElementById('lightboxImg');
+        let copiedImg = false;
+        if (img?.src) {
+          copiedImg = await copyImageToClipboard(img.src);
+        }
+        handleAiLaunch('Google Flow', 'https://flow.google.com/', { copyPrompt: !copiedImg });
+      }, true);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 9. ENSURE TOP HEADER TEMU PILL IS HIDDEN & BULK TEMU OPEN WORKS
+  // ══════════════════════════════════════════════════════════════
+
+  function enforceTemuButtonRemoval() {
+    const topPill = document.getElementById('topTemuStorePill');
+    if (topPill) {
+      if (!topPill.classList.contains('hidden')) {
+        topPill.classList.add('hidden');
+      }
+      if (topPill.style.getPropertyValue('display') !== 'none') {
+        topPill.style.setProperty('display', 'none', 'important');
+      }
+    }
+
+    const bulkBtn = document.getElementById('bulkTemuOpenBtn');
+    if (bulkBtn) {
+      if (bulkBtn.classList.contains('hidden')) {
+        bulkBtn.classList.remove('hidden');
+      }
+      if (bulkBtn.style.getPropertyValue('display')) {
+        bulkBtn.style.removeProperty('display');
+      }
+      if (!bulkBtn.dataset.listenerAttached) {
+        bulkBtn.dataset.listenerAttached = 'true';
+        bulkBtn.addEventListener('click', () => {
+          const temuModal = document.getElementById('temuModal');
+          if (temuModal) {
+            temuModal.classList.remove('hidden');
+          }
+        });
+      }
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 10. UNLOAD & LIFECYCLE FLUSH (PREVENT DATA LOSS ON TAB CLOSE)
+  // ══════════════════════════════════════════════════════════════
+
+  function initLifecycleFlush() {
+    function flushActiveInputs() {
+      const activeEl = document.activeElement;
+      if (activeEl && (activeEl.classList.contains('temu-rv-title-inp') || activeEl.classList.contains('temu-rv-price-inp'))) {
+        const card = activeEl.closest('.temu-rv-card');
+        const productId = card?.dataset?.id;
+        if (productId) {
+          const product = getProductById(productId);
+          if (activeEl.classList.contains('temu-rv-title-inp')) {
+            syncProductEverywhere(productId, { title: activeEl.value, url: product?.url });
+          } else {
+            syncProductEverywhere(productId, { price: activeEl.value, url: product?.url });
+          }
+        }
+      }
+    }
+
+    window.addEventListener('beforeunload', flushActiveInputs);
+    window.addEventListener('pagehide', flushActiveInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushActiveInputs();
+      }
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 11. INITIALIZE ON DOM READY
+  // ══════════════════════════════════════════════════════════════
+
+  function initAll() {
+    enforceTemuButtonRemoval();
+    initTemuReviewEnhancements();
+    initExportProtection();
+    initEditModalEnhancements();
+    initStepperModalEnhancements();
+    initLightboxEnhancements();
+    initAiStudioLaunchers();
+    initLifecycleFlush();
+
+    const observer = new MutationObserver(() => {
+      enforceTemuButtonRemoval();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
+  }
+
+})();
