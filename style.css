@@ -3783,3 +3783,99 @@ body.light-mode .acc {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 999px; border: 1px solid transparent; }
 ::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+
+
+/* ============================================================
+   ZHUNTER ARISE v10.2.0 — CLEAN MODERN DESIGN SYSTEM (PHASE 1)
+   ============================================================ */
+/* Calm, distraction-free background (reduces grid/glow noise) */
+body::before {
+  opacity: 0.28;
+  animation: none;
+}
+body::after {
+  opacity: 0.45;
+  animation: none;
+}
+
+/* Header & Tab Bar polish */
+.app-header {
+  padding: 10px 14px;
+  gap: 10px;
+}
+.brand-name {
+  letter-spacing: -0.2px;
+}
+.tabs {
+  padding: 4px 10px 0;
+  gap: 4px;
+}
+.tab-btn {
+  border-radius: var(--r) var(--r) 0 0;
+  padding: 8px 10px;
+  font-weight: 500;
+}
+.tab-btn.active {
+  background: rgba(0, 229, 255, 0.06);
+}
+body.light-mode .tab-btn.active {
+  background: rgba(8, 145, 178, 0.07);
+}
+
+/* Cleaner cards, banners, and stat tiles */
+.section-banner {
+  border-radius: var(--r-lg);
+  padding: 12px 14px;
+}
+.bulk-stats {
+  gap: 8px;
+}
+.bulk-stat {
+  border-radius: var(--r-lg);
+  padding: 10px 8px;
+}
+.card, .acc {
+  border-radius: var(--r-lg);
+}
+
+/* Review Studio & Modal readability */
+.temu-rv-card {
+  border-radius: var(--r-lg);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.temu-rv-card.open {
+  border-color: var(--accent-line);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24);
+}
+.temu-rv-img-item {
+  border-radius: var(--r);
+  overflow: hidden;
+  transition: border-color var(--dur) var(--ease), transform 120ms var(--ease);
+}
+.temu-rv-img-item:hover {
+  border-color: var(--accent-line);
+}
+.temu-rv-img-actions {
+  gap: 3px;
+  padding: 4px;
+}
+.temu-rv-img-btn {
+  border-radius: 5px;
+  transition: background 120ms var(--ease), transform 100ms var(--ease);
+}
+.temu-rv-img-btn:hover {
+  transform: translateY(-1px);
+}
+
+/* Better touch/click targets for checkboxes & filter chips */
+.check-row {
+  padding: 4px 2px;
+  border-radius: 6px;
+  transition: color var(--dur) var(--ease);
+}
+.filter-chip {
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform 100ms var(--ease);
+}
+.filter-chip:active {
+  transform: scale(0.97);
+}
