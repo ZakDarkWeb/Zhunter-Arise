@@ -1,5 +1,5 @@
 /**
- * ZHunter PRO - Version 9.9.5 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.0.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
