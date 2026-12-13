@@ -65,7 +65,12 @@
         metaAuthor.setAttribute('content', _SIG_OWNER);
       }
 
-      // Restore visible signature badge in status bar if removed/edited
+      // Restore visible signature in header subtitle & status bar if removed/edited
+      const brandSub = document.getElementById('zhBrandSub') || document.querySelector('.brand-sub');
+      if (brandSub && !brandSub.textContent.includes(_SIG_OWNER)) {
+        brandSub.textContent = `by ${_SIG_OWNER} · Product Hunter`;
+      }
+
       const footer = document.querySelector('footer.status-line');
       if (footer) {
         let badge = document.getElementById('zhSignatureBadge');
