@@ -17,10 +17,90 @@
 (function () {
   'use strict';
 
-  // Hidden owner signature / watermark
-  window.__ZHUNTER_ARISE_OWNER__ = 'Basit';
+  // Hidden + Tamper-Resistant Owner Signature / Watermark
+  const _SIG_B64 = 'QmFzaXQ='; // 'Basit'
+  const _SIG_OWNER = (typeof atob === 'function') ? atob(_SIG_B64) : 'Basit';
+  const _SIG_PAYLOAD = Object.freeze({
+    owner: _SIG_OWNER,
+    app: 'Zhunter Arise',
+    version: '10.0.0',
+    sig: 'ZH-ARISE-BASIT-10.0.0'
+  });
+
   try {
-    document.documentElement.dataset.zhWatermark = 'Basit';
+    if (!Object.prototype.hasOwnProperty.call(window, '__ZHUNTER_ARISE_OWNER__')) {
+      Object.defineProperty(window, '__ZHUNTER_ARISE_OWNER__', {
+        value: _SIG_OWNER,
+        writable: false,
+        configurable: false,
+        enumerable: false
+      });
+    }
+    if (!Object.prototype.hasOwnProperty.call(window, '__ZHUNTER_ARISE_SIGNATURE__')) {
+      Object.defineProperty(window, '__ZHUNTER_ARISE_SIGNATURE__', {
+        value: _SIG_PAYLOAD,
+        writable: false,
+        configurable: false,
+        enumerable: false
+      });
+    }
+    document.documentElement.dataset.zhWatermark = _SIG_OWNER;
+    document.documentElement.dataset.zhSig = _SIG_B64;
+  } catch (_) {}
+
+  function enforceSignatureIntegrity() {
+    try {
+      if (document.documentElement.dataset.zhWatermark !== _SIG_OWNER) {
+        document.documentElement.dataset.zhWatermark = _SIG_OWNER;
+      }
+      if (document.documentElement.dataset.zhSig !== _SIG_B64) {
+        document.documentElement.dataset.zhSig = _SIG_B64;
+      }
+      if (document.body && document.body.dataset.watermark !== _SIG_OWNER) {
+        document.body.dataset.watermark = _SIG_OWNER;
+      }
+
+      const metaAuthor = document.querySelector('meta[name="author"]');
+      if (metaAuthor && metaAuthor.getAttribute('content') !== _SIG_OWNER) {
+        metaAuthor.setAttribute('content', _SIG_OWNER);
+      }
+
+      // Restore visible signature badge in status bar if removed/edited
+      const footer = document.querySelector('footer.status-line');
+      if (footer) {
+        let badge = document.getElementById('zhSignatureBadge');
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.id = 'zhSignatureBadge';
+          badge.style.cssText = 'font-size:10px;opacity:0.8;letter-spacing:0.4px;color:var(--accent,#06b6d4);font-weight:600;margin-left:8px;user-select:none;';
+          footer.appendChild(badge);
+        }
+        if (badge.textContent !== `by ${_SIG_OWNER}`) {
+          badge.textContent = `by ${_SIG_OWNER}`;
+        }
+        if (badge.title !== `Zhunter Arise · Signed by ${_SIG_OWNER}`) {
+          badge.title = `Zhunter Arise · Signed by ${_SIG_OWNER}`;
+        }
+      }
+
+      // Restore hidden DOM watermark if removed/edited
+      if (document.body) {
+        let wm = document.getElementById('zhWatermark');
+        if (!wm) {
+          wm = document.createElement('span');
+          wm.id = 'zhWatermark';
+          wm.setAttribute('aria-hidden', 'true');
+          wm.style.cssText = 'position:fixed;bottom:3px;right:8px;font-size:9px;letter-spacing:0.6px;opacity:0.06;pointer-events:none;user-select:none;z-index:0;';
+          document.body.appendChild(wm);
+        }
+        if (wm.dataset.owner !== _SIG_OWNER) wm.dataset.owner = _SIG_OWNER;
+        if (wm.textContent !== _SIG_OWNER) wm.textContent = _SIG_OWNER;
+      }
+    } catch (_) {}
+  }
+
+  try {
+    console.info(`%c⚡ Zhunter Arise v10.0.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -1756,6 +1836,7 @@
   // ══════════════════════════════════════════════════════════════
 
   function initAll() {
+    enforceSignatureIntegrity();
     enforceTemuButtonRemoval();
     initTemuReviewEnhancements();
     initExportProtection();
@@ -1766,9 +1847,10 @@
     initLifecycleFlush();
 
     const observer = new MutationObserver(() => {
+      enforceSignatureIntegrity();
       enforceTemuButtonRemoval();
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-watermark', 'data-owner'] });
   }
 
   if (document.readyState === 'loading') {
