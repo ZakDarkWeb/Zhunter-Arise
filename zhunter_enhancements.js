@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.2.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.3.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.2.0',
-    sig: 'ZH-ARISE-BASIT-10.2.0'
+    version: '10.3.0',
+    sig: 'ZH-ARISE-BASIT-10.3.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.2.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.3.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -629,6 +629,57 @@
   const TemuOpenCards = new Set();
   let _titleInputCommitTimer = null;
 
+  function attachRetryUploadBtn(imgItem, dataUrl, product, productId, card, thumbImg) {
+    const actions = imgItem?.querySelector('.temu-rv-img-actions');
+    if (!actions || actions.querySelector('.temu-retry-upload-btn')) return;
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'temu-rv-img-btn temu-retry-upload-btn';
+    retryBtn.dataset.action = 'retry_upload';
+    retryBtn.title = 'Retry public host upload';
+    retryBtn.textContent = '↻';
+    retryBtn.onclick = async (ev) => {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      retryBtn.disabled = true;
+      retryBtn.textContent = '⏳';
+      const ok = await runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
+      if (ok) retryBtn.remove();
+      else {
+        retryBtn.disabled = false;
+        retryBtn.textContent = '↻';
+      }
+    };
+    actions.appendChild(retryBtn);
+  }
+
+  async function runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg }) {
+    if (typeof window.uploadImageToPublicHost !== 'function') return false;
+    try {
+      const publicUrl = await window.uploadImageToPublicHost(dataUrl);
+      if (publicUrl && typeof publicUrl === 'string' && /^https?:\/\//i.test(publicUrl)) {
+        const latestIdx = product.images.indexOf(dataUrl);
+        if (latestIdx === -1) return true;
+        product.images[latestIdx] = publicUrl;
+        await syncProductEverywhere(productId, { images: product.images, url: product.url });
+        if (thumbImg && thumbImg.isConnected) thumbImg.src = publicUrl;
+        if (latestIdx === 0) {
+          const cardThumb = card?.querySelector('.temu-rv-thumb');
+          if (cardThumb) cardThumb.src = publicUrl;
+        }
+        imgItem?.querySelector('.temu-retry-upload-btn')?.remove();
+        showToast('Public image URL ready! 🌐', 'ok');
+        return true;
+      }
+      throw new Error('Invalid public URL returned');
+    } catch (err) {
+      console.warn('[ZHunter] Background upload warning:', err);
+      attachRetryUploadBtn(imgItem, dataUrl, product, productId, card, thumbImg);
+      showToast('Public upload failed — saved locally. Click ↻ to retry.', 'warn');
+      return false;
+    }
+  }
+
   function initTemuReviewEnhancements() {
     const reviewList = document.getElementById('temuReviewList');
     if (!reviewList) return;
@@ -959,24 +1010,7 @@
 
           // If it's a dataUrl, upload in background to get a public direct URL for Temu
           if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
-            if (typeof window.uploadImageToPublicHost === 'function') {
-              window.uploadImageToPublicHost(dataUrl).then(async (publicUrl) => {
-                if (publicUrl && typeof publicUrl === 'string' && /^https?:\/\//i.test(publicUrl)) {
-                  const latestIdx = product.images.indexOf(dataUrl);
-                  if (latestIdx === -1) return;
-                  product.images[latestIdx] = publicUrl;
-                  await syncProductEverywhere(productId, { images: product.images, url: product.url });
-                  if (thumbImg && thumbImg.isConnected) thumbImg.src = publicUrl;
-                  if (latestIdx === 0) {
-                    const cardThumb = card.querySelector('.temu-rv-thumb');
-                    if (cardThumb) cardThumb.src = publicUrl;
-                  }
-                  showToast('Public image URL ready! 🌐', 'ok');
-                }
-              }).catch(err => {
-                console.warn('[ZHunter] Background upload warning:', err);
-              });
-            }
+            runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
           }
         } finally {
           pasteBtn.innerHTML = origText;
@@ -1030,24 +1064,7 @@
         showToast('Image replaced from device! Uploading in background...', 'ok');
 
         // Background upload
-        if (typeof window.uploadImageToPublicHost === 'function') {
-          window.uploadImageToPublicHost(dataUrl).then(async (publicUrl) => {
-            if (publicUrl && typeof publicUrl === 'string' && /^https?:\/\//i.test(publicUrl)) {
-              const latestIdx = product.images.indexOf(dataUrl);
-              if (latestIdx === -1) return;
-              product.images[latestIdx] = publicUrl;
-              await syncProductEverywhere(productId, { images: product.images, url: product.url });
-              if (thumbImg && thumbImg.isConnected) thumbImg.src = publicUrl;
-              if (latestIdx === 0) {
-                const cardThumb = card.querySelector('.temu-rv-thumb');
-                if (cardThumb) cardThumb.src = publicUrl;
-              }
-              showToast('Public image URL ready! ✓', 'ok');
-            }
-          }).catch(err => {
-            console.warn('[ZHunter] Background upload warning:', err);
-          });
-        }
+        runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
         return;
       }
 
@@ -1591,10 +1608,67 @@
   // ══════════════════════════════════════════════════════════════
 
   function initLightboxEnhancements() {
+    const lightboxModal = document.getElementById('lightboxModal');
     const lightboxImg = document.getElementById('lightboxImg');
     const copyBtn = document.getElementById('lightboxCopyImgBtn');
     const replaceDeviceBtn = document.getElementById('lightboxReplaceDeviceBtn');
     const pasteBtn = document.getElementById('lightboxPasteImgBtn');
+
+    // Lightbox Prev / Next image navigation (buttons + Left/Right arrow keys)
+    const imgArea = lightboxModal?.querySelector('.lightbox-img-area');
+    function getLightboxImageList() {
+      const currentProdId = document.getElementById('editLinkId')?.value;
+      const product = getProductById(currentProdId);
+      if (product && Array.isArray(product.images) && product.images.length > 1) {
+        return product.images;
+      }
+      if (Array.isArray(window.State?.editImages) && window.State.editImages.length > 1) {
+        return window.State.editImages;
+      }
+      if (Array.isArray(window.State?.images) && window.State.images.length > 1) {
+        return window.State.images;
+      }
+      return null;
+    }
+
+    function navigateLightbox(delta) {
+      if (!lightboxImg || !lightboxImg.src) return;
+      const list = getLightboxImageList();
+      if (!list || list.length < 2) return;
+      const curIdx = list.indexOf(lightboxImg.src);
+      const baseIdx = curIdx !== -1 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + list.length) % list.length;
+      lightboxImg.src = list[nextIdx];
+    }
+
+    if (imgArea && !document.getElementById('lightboxPrevBtn')) {
+      const prevBtn = document.createElement('button');
+      prevBtn.id = 'lightboxPrevBtn';
+      prevBtn.type = 'button';
+      prevBtn.className = 'zh-lb-nav zh-lb-prev';
+      prevBtn.title = 'Previous image (←)';
+      prevBtn.setAttribute('aria-label', 'Previous image');
+      prevBtn.textContent = '‹';
+      prevBtn.onclick = (e) => { e.stopPropagation(); navigateLightbox(-1); };
+
+      const nextBtn = document.createElement('button');
+      nextBtn.id = 'lightboxNextBtn';
+      nextBtn.type = 'button';
+      nextBtn.className = 'zh-lb-nav zh-lb-next';
+      nextBtn.title = 'Next image (→)';
+      nextBtn.setAttribute('aria-label', 'Next image');
+      nextBtn.textContent = '›';
+      nextBtn.onclick = (e) => { e.stopPropagation(); navigateLightbox(1); };
+
+      imgArea.appendChild(prevBtn);
+      imgArea.appendChild(nextBtn);
+
+      document.addEventListener('keydown', (e) => {
+        if (!lightboxModal || lightboxModal.classList.contains('hidden')) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); navigateLightbox(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); navigateLightbox(1); }
+      });
+    }
 
     if (copyBtn) {
       copyBtn.onclick = async (e) => {
@@ -1840,10 +1914,38 @@
     } catch (_) {}
   }
 
+  function initBulkEmptyQuickPaste() {
+    const bulkList = document.getElementById('bulkTabsList');
+    if (!bulkList) return;
+
+    function enhanceBulkEmpty() {
+      const emptyEl = bulkList.querySelector('.bulk-empty, .empty');
+      if (!emptyEl || emptyEl.querySelector('.zh-paste-quick-btn')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-xs btn-ghost zh-paste-quick-btn';
+      btn.textContent = 'Paste links instead →';
+      btn.style.marginTop = '8px';
+      btn.onclick = () => {
+        const details = document.getElementById('bulkQueueDetails');
+        if (details) {
+          details.open = true;
+          details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        setTimeout(() => document.getElementById('queueAddInput')?.focus(), 80);
+      };
+      emptyEl.appendChild(btn);
+    }
+
+    new MutationObserver(enhanceBulkEmpty).observe(bulkList, { childList: true, subtree: true });
+    enhanceBulkEmpty();
+  }
+
   function initAll() {
     enforceSignatureIntegrity();
     syncThemeToggleIcon();
     enforceTemuButtonRemoval();
+    initBulkEmptyQuickPaste();
     initTemuReviewEnhancements();
     initExportProtection();
     initEditModalEnhancements();

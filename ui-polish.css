@@ -852,3 +852,69 @@ html.light-mode #themeToggleBtn:empty::after {
   align-items: center;
   justify-content: center;
 }
+
+
+/* ── 14. v10.3.0 Ergonomics & Functional UX Styles ───────── */
+/* Sticky Hunt Download Bar */
+#hunt-images-pane > .row-inline:has(#imgDownloadBtn) {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+  margin: 8px -12px -12px;
+}
+
+/* Library Danger Zone Separation */
+#masterResetBtn {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--bad-line);
+  width: 100%;
+  justify-content: center;
+}
+
+/* Settings Slider Right Breathing Room */
+.zh-slider-wrap {
+  padding-right: 6px;
+  max-width: 180px;
+}
+
+/* Lightbox Prev / Next Navigation Buttons */
+.lightbox-img-area {
+  position: relative;
+}
+.zh-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 8;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 150ms ease, background 150ms ease;
+}
+.zh-lb-nav:hover {
+  opacity: 1;
+  background: var(--hover);
+}
+.zh-lb-prev { left: 10px; }
+.zh-lb-next { right: 10px; }
+
+/* Review Studio Retry Upload Button */
+.temu-retry-upload-btn {
+  color: var(--warn) !important;
+  border-color: var(--warn-line) !important;
+  font-weight: 700;
+}
