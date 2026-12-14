@@ -918,3 +918,25 @@ html.light-mode #themeToggleBtn:empty::after {
   border-color: var(--warn-line) !important;
   font-weight: 700;
 }
+
+
+/* ── 15. v10.3.1 Final Polish (Select Dark Mode, Slider Fit, Brand Sub) ── */
+:root {
+  color-scheme: dark;
+}
+body.light-mode, html.light-mode {
+  color-scheme: light;
+}
+.brand-sub {
+  display: inline !important;
+}
+.zh-slider-wrap {
+  min-width: 0 !important;
+  max-width: 155px !important;
+  flex: 1 1 110px !important;
+  padding-right: 4px !important;
+}
+.zh-slider-wrap input[type="range"] {
+  min-width: 0 !important;
+  width: 100% !important;
+}
