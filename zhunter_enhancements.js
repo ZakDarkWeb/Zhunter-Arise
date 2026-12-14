@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.5.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.6.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.5.0',
-    sig: 'ZH-ARISE-BASIT-10.5.0'
+    version: '10.6.0',
+    sig: 'ZH-ARISE-BASIT-10.6.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.5.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.6.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2221,6 +2221,34 @@
       } catch (e) { /* ignore */ }
     }, 700);
   }
+
+  // Prevent MV3 CSP inline event handler errors from obfuscated innerHTML templates
+  (function installCspSafeInnerHtml() {
+    try {
+      const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+      if (desc && typeof desc.set === 'function') {
+        Object.defineProperty(Element.prototype, 'innerHTML', {
+          configurable: true,
+          enumerable: desc.enumerable,
+          get: desc.get,
+          set(val) {
+            if (typeof val === 'string' && /\son(?:error|load)\s*=/i.test(val)) {
+              val = val
+                .replace(/\sonerror\s*=\s*(?:"[^"]*"|'[^']*')/gi, ' data-zh-hide-err="1"')
+                .replace(/\sonload\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+            }
+            return desc.set.call(this, val);
+          }
+        });
+      }
+      document.addEventListener('error', (e) => {
+        const t = e.target;
+        if (t && t.tagName === 'IMG' && (t.dataset?.zhHideErr || t.dataset?.onerror === 'hide')) {
+          t.style.display = 'none';
+        }
+      }, true);
+    } catch (_) {}
+  })();
 
   function initAll() {
     ensureDefaultLightTheme();
