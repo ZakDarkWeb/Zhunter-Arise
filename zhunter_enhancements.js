@@ -113,18 +113,79 @@
   // ══════════════════════════════════════════════════════════════
 
   /**
+   * The side panel's main state lives in a top-level `const State` inside sidepanel.js.
+   * A top-level const is NOT a property of window, so `window.State` is always undefined.
+   * Resolve it through the shared global lexical scope instead.
+   */
+  function appState() {
+    try {
+      // eslint-disable-next-line no-undef
+      if (typeof State !== 'undefined' && State) return State;
+    } catch (e) { /* ignore */ }
+    return window.State || null;
+  }
+
+  // Query params that identify the product itself (kept when normalizing URLs).
+  // Everything else (utm_*, ref, spm, qid, ...) is treated as tracking noise.
+  const ID_PARAMS = new Set([
+    'goods_id', 'id', 'itemid', 'item_id', 'productid', 'product_id', 'pid',
+    'sku', 'skuid', 'sku_id', 'offerid', 'offer_id', 'asin', 'variant', 'variantid', 'itm'
+  ]);
+
+  /**
    * Normalize product URLs to match products between Bulk Hunt and Master Sheet.
-   * Strips tracking params, query strings, and trailing slashes.
+   * Strips tracking params and trailing slashes but KEEPS identifying params, e.g.
+   * temu.com/goods.html?goods_id=111 and ?goods_id=222 stay two different products.
    */
   function normalizeUrl(u) {
     if (!u || typeof u !== 'string') return '';
     try {
-      const urlObj = new URL(u);
-      // Remove query parameters and hash for clean product URL comparison
-      return (urlObj.origin + urlObj.pathname).toLowerCase().replace(/\/+$/, '');
+      const urlObj = new URL(u.trim());
+      const host = urlObj.hostname.toLowerCase().replace(/^www\./, '');
+      const path = urlObj.pathname.toLowerCase().replace(/\/+$/, '');
+
+      // Amazon: the ASIN is the product identity, the rest of the path is SEO noise.
+      if (/(^|\.)amazon\./.test(host)) {
+        const m = path.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})/i);
+        if (m) return `${host}/dp/${m[1]}`;
+      }
+
+      const keep = [];
+      urlObj.searchParams.forEach((val, key) => {
+        if (ID_PARAMS.has(key.toLowerCase()) && val) keep.push(`${key.toLowerCase()}=${val}`);
+      });
+      keep.sort();
+      return host + path + (keep.length ? '?' + keep.join('&') : '');
     } catch (e) {
-      return u.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
+      return u.trim().toLowerCase().split('#')[0].replace(/\/+$/, '');
     }
+  }
+
+  /**
+   * Find the row for a product. Exact id ALWAYS wins. The URL is only a fallback,
+   * and only when exactly one row has that URL — otherwise we would edit the wrong product.
+   */
+  function findProductRow(list, productId, cleanUrl) {
+    if (!Array.isArray(list)) return null;
+    if (productId) {
+      const byId = list.find(x => x && x.id === productId);
+      if (byId) return byId;
+    }
+    if (!cleanUrl) return null;
+    const byUrl = list.filter(x => x && x.url && normalizeUrl(x.url) === cleanUrl);
+    return byUrl.length === 1 ? byUrl[0] : null;
+  }
+
+  /**
+   * Apply edits to a row. An empty images array is ignored so a missing/unloaded
+   * image list can never wipe a product's images.
+   */
+  function applyProductUpdates(target, updates) {
+    if (!target) return;
+    if (Array.isArray(updates.images) && updates.images.length) target.images = [...updates.images];
+    if (updates.title !== undefined) target.title = updates.title;
+    if (updates.price !== undefined) target.price = updates.price;
+    if (updates.category !== undefined) target.category = updates.category;
   }
 
   /**
@@ -485,16 +546,8 @@
     // 2. Immediately update in-memory BulkState.results
     try {
       if (window.BulkState?.results && Array.isArray(window.BulkState.results)) {
-        const bItem = window.BulkState.results.find(x => 
-          x.id === productId || 
-          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
-        );
-        if (bItem) {
-          if (updates.images) bItem.images = [...updates.images];
-          if (updates.title !== undefined) bItem.title = updates.title;
-          if (updates.price !== undefined) bItem.price = updates.price;
-          if (updates.category !== undefined) bItem.category = updates.category;
-        }
+        const bItem = findProductRow(window.BulkState.results, productId, cleanTargetUrl);
+        applyProductUpdates(bItem, updates);
       }
     } catch (e) {
       console.warn('[ZHunter] BulkState sync warning:', e);
@@ -503,16 +556,8 @@
     // 3. Immediately update in-memory MasterUIState.allRows
     try {
       if (window.MasterUIState?.allRows && Array.isArray(window.MasterUIState.allRows)) {
-        const mItem = window.MasterUIState.allRows.find(x => 
-          x.id === productId || 
-          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
-        );
-        if (mItem) {
-          if (updates.images) mItem.images = [...updates.images];
-          if (updates.title !== undefined) mItem.title = updates.title;
-          if (updates.price !== undefined) mItem.price = updates.price;
-          if (updates.category !== undefined) mItem.category = updates.category;
-        }
+        const mItem = findProductRow(window.MasterUIState.allRows, productId, cleanTargetUrl);
+        applyProductUpdates(mItem, updates);
       }
     } catch (e) {
       console.warn('[ZHunter] MasterUIState sync warning:', e);
@@ -521,16 +566,8 @@
     // 4. Update window.TemuSheetRows
     try {
       if (window.TemuSheetRows && Array.isArray(window.TemuSheetRows)) {
-        const tItem = window.TemuSheetRows.find(x => 
-          x.id === productId || 
-          (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
-        );
-        if (tItem) {
-          if (updates.images) tItem.images = [...updates.images];
-          if (updates.title !== undefined) tItem.title = updates.title;
-          if (updates.price !== undefined) tItem.price = updates.price;
-          if (updates.category !== undefined) tItem.category = updates.category;
-        }
+        const tItem = findProductRow(window.TemuSheetRows, productId, cleanTargetUrl);
+        applyProductUpdates(tItem, updates);
       }
     } catch (e) {
       console.warn('[ZHunter] TemuSheetRows sync warning:', e);
@@ -543,18 +580,17 @@
         await enqueueMasterWrite(async () => {
           const masterRows = await window.getMasterRows();
           if (Array.isArray(masterRows)) {
-            let matched = masterRows.find(x => 
-              x.id === productId || 
-              (cleanTargetUrl && x.url && normalizeUrl(x.url) === cleanTargetUrl)
-            );
+            const matched = findProductRow(masterRows, productId, cleanTargetUrl);
+            const urlAlreadyInLibrary = !!cleanTargetUrl &&
+              masterRows.some(x => x && x.url && normalizeUrl(x.url) === cleanTargetUrl);
+            let changed = false;
 
             if (matched) {
-              // Update existing product in Library
-              if (updates.images) matched.images = [...updates.images];
-              if (updates.title !== undefined) matched.title = updates.title;
-              if (updates.price !== undefined) matched.price = updates.price;
-              if (updates.category !== undefined) matched.category = updates.category;
-            } else if (product && (product.title || updates.title)) {
+              // Update existing product in Library (exact id first, unique URL as fallback)
+              applyProductUpdates(matched, updates);
+              changed = true;
+            } else if (product && (product.title || updates.title) && !urlAlreadyInLibrary) {
+              changed = true;
               // If product was in Bulk Hunt but not yet in Library, add it to Library now!
               const newRow = {
                 id: (productId && productId.startsWith('m_')) ? productId : ('m_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8)),
@@ -562,11 +598,15 @@
                 url: targetUrl || product.url || '',
                 platform: product.platform || 'other',
                 price: updates.price !== undefined ? updates.price : (product.price || ''),
-                images: updates.images ? [...updates.images] : (Array.isArray(product.images) ? [...product.images] : []),
+                images: (Array.isArray(updates.images) && updates.images.length) ? [...updates.images] : (Array.isArray(product.images) ? [...product.images] : []),
                 date: new Date().toISOString()
               };
               masterRows.unshift(newRow);
             }
+
+            // Nothing to change → don't rewrite the Library. Rewriting it here could
+            // overwrite products the main app saved a moment ago.
+            if (!changed) return;
 
             // Write directly to disk (chrome.storage.local)
             await window.setMasterRows(masterRows);
@@ -588,7 +628,7 @@
     }
 
     // 6. Update IndexedDB (ZHunterMedia -> images)
-    if (updates.images) {
+    if (Array.isArray(updates.images) && updates.images.length) {
       try {
         const req = indexedDB.open('ZHunterMedia', 1);
         req.onsuccess = (ev) => {
@@ -1325,10 +1365,10 @@
         const urls = await pickImagesFromDevice(true);
         if (!urls.length) return;
 
-        if (Array.isArray(window.State?.editImages)) {
+        if (Array.isArray(appState()?.editImages)) {
           for (const u of urls) {
             const comp = await compressImage(u, 1200, 0.85);
-            window.State.editImages.push(comp);
+            appState().editImages.push(comp);
           }
           renderEnhancedEditImages();
           showToast(`${urls.length} image(s) uploaded from device!`, 'ok');
@@ -1359,8 +1399,8 @@
             if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
               comp = await compressImage(dataUrl, 1200, 0.85);
             }
-            if (Array.isArray(window.State?.editImages)) {
-              window.State.editImages.push(comp);
+            if (Array.isArray(appState()?.editImages)) {
+              appState().editImages.push(comp);
               renderEnhancedEditImages();
               showToast('Image pasted! ✅', 'ok');
             }
@@ -1380,16 +1420,16 @@
         const editTitle = document.getElementById('editTitle')?.value;
         const editPrice = document.getElementById('editPrice')?.value;
         const editCategory = document.getElementById('editCategory')?.value;
-        const editImages = window.State?.editImages || [];
+        const editImages = Array.isArray(appState()?.editImages) ? [...appState().editImages] : null;
 
         if (editId || editUrl) {
-          await syncProductEverywhere(editId, {
-            url: editUrl,
-            title: editTitle,
-            price: editPrice,
-            category: editCategory,
-            images: editImages
-          });
+          // The app's own Save handler runs on this same click and writes the Library
+          // asynchronously. Wait for it, so we read its fresh data instead of a stale copy
+          // and don't overwrite fields we don't touch (notes, tags, video, ...).
+          await new Promise(r => setTimeout(r, 400));
+          const updates = { url: editUrl, title: editTitle, price: editPrice, category: editCategory };
+          if (editImages && editImages.length) updates.images = editImages;
+          await syncProductEverywhere(editId, updates);
           showToast('Product saved permanently to Library! ✓', 'ok');
         }
       });
@@ -1397,7 +1437,7 @@
 
     function renderEnhancedEditImages() {
       if (!editGrid) return;
-      const images = window.State?.editImages || [];
+      const images = appState()?.editImages || [];
       editGrid.innerHTML = '';
 
       if (!images.length) {
@@ -1430,7 +1470,7 @@
           const chosen = await pickImagesFromDevice(false);
           if (chosen.length && chosen[0]) {
             const comp = await compressImage(chosen[0], 1200, 0.85);
-            window.State.editImages[idx] = comp;
+            appState().editImages[idx] = comp;
             img.src = comp;
             showToast(`Image ${idx + 1} replaced from device!`, 'ok');
           }
@@ -1460,7 +1500,7 @@
             if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
               comp = await compressImage(dataUrl, 1200, 0.85);
             }
-            window.State.editImages[idx] = comp;
+            appState().editImages[idx] = comp;
             img.src = comp;
             showToast(`Image ${idx + 1} replaced! ✅`, 'ok');
           }
@@ -1475,7 +1515,7 @@
         copyOverlayBtn.onclick = async (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          const ok = await copyImageToClipboard(window.State.editImages[idx]);
+          const ok = await copyImageToClipboard(appState().editImages[idx]);
           if (ok) showToast(`Image ${idx + 1} copied to clipboard!`, 'ok');
           else showToast('Failed to copy image', 'warn');
         };
@@ -1489,7 +1529,7 @@
         delOverlayBtn.onclick = (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          window.State.editImages.splice(idx, 1);
+          appState().editImages.splice(idx, 1);
           renderEnhancedEditImages();
           showToast('Image removed', 'ok');
         };
@@ -1509,7 +1549,7 @@
         if (!editModal.classList.contains('hidden')) {
           setTimeout(() => {
             if (editGrid && (!editGrid.querySelector('.edit-img-overlay') || editGrid.querySelectorAll('.edit-img-wrap').length === 0)) {
-              if (Array.isArray(window.State?.editImages) && window.State.editImages.length) {
+              if (Array.isArray(appState()?.editImages) && appState().editImages.length) {
                 renderEnhancedEditImages();
               }
             }
@@ -1622,11 +1662,11 @@
       if (product && Array.isArray(product.images) && product.images.length > 1) {
         return product.images;
       }
-      if (Array.isArray(window.State?.editImages) && window.State.editImages.length > 1) {
-        return window.State.editImages;
+      if (Array.isArray(appState()?.editImages) && appState().editImages.length > 1) {
+        return appState().editImages;
       }
-      if (Array.isArray(window.State?.images) && window.State.images.length > 1) {
-        return window.State.images;
+      if (Array.isArray(appState()?.images) && appState().images.length > 1) {
+        return appState().images;
       }
       return null;
     }
@@ -1696,15 +1736,24 @@
         const matchIdx = prevSrc ? product.images.indexOf(prevSrc) : -1;
         const targetIdx = matchIdx !== -1 ? matchIdx : 0;
         product.images[targetIdx] = newUrlOrDataUrl;
-        if (Array.isArray(window.State?.editImages) && targetIdx < window.State.editImages.length) {
-          window.State.editImages[targetIdx] = newUrlOrDataUrl;
+        if (Array.isArray(appState()?.editImages) && targetIdx < appState().editImages.length) {
+          appState().editImages[targetIdx] = newUrlOrDataUrl;
         }
         await syncProductEverywhere(currentProdId || product.id, {
           images: product.images,
           url: currentProdUrl || product.url
         });
       } else {
-        await syncProductEverywhere(currentProdId, { images: [newUrlOrDataUrl], url: currentProdUrl });
+        // Product not in memory: replace inside the edit modal's image list instead of
+        // saving a single-image list (that used to wipe all the other images).
+        const editImgs = appState()?.editImages;
+        if (Array.isArray(editImgs) && editImgs.length) {
+          const i = prevSrc ? editImgs.indexOf(prevSrc) : -1;
+          editImgs[i !== -1 ? i : 0] = newUrlOrDataUrl;
+          await syncProductEverywhere(currentProdId, { images: [...editImgs], url: currentProdUrl });
+        } else {
+          console.warn('[ZHunter] Lightbox replace: product images not loaded, Library not changed.');
+        }
       }
     }
 
