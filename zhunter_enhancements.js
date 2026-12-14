@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.3.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.4.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.3.0',
-    sig: 'ZH-ARISE-BASIT-10.3.0'
+    version: '10.4.0',
+    sig: 'ZH-ARISE-BASIT-10.4.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.3.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.4.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -451,7 +451,58 @@
   }
 
   /**
-   * Open native file picker to select image(s) from local device.
+   * Fast file-to-compressed-JPEG converter using ObjectURL (avoids huge base64 intermediate).
+   */
+  function compressFile(file, maxDim = 1200, quality = 0.85) {
+    return new Promise((resolve) => {
+      if (!file) { resolve(null); return; }
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
+          if (width > height) {
+            if (width > maxDim) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            }
+          } else {
+            if (height > maxDim) {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch (e) {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => resolve(null);
+          r.readAsDataURL(file);
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = () => resolve(null);
+        r.readAsDataURL(file);
+      };
+      img.src = objUrl;
+    });
+  }
+
+  /**
+   * Open native file picker to select image(s) from local device (fast pre-compressed).
    */
   function pickImagesFromDevice(multiple = false) {
     return new Promise(resolve => {
@@ -471,13 +522,8 @@
         const dataUrls = [];
         for (const file of files) {
           try {
-            const dataUrl = await new Promise((res, rej) => {
-              const reader = new FileReader();
-              reader.onload = () => res(reader.result);
-              reader.onerror = rej;
-              reader.readAsDataURL(file);
-            });
-            dataUrls.push(dataUrl);
+            const compressed = await compressFile(file, 1200, 0.85);
+            if (compressed) dataUrls.push(compressed);
           } catch (e) {
             console.error('[ZHunter] File read error:', e);
           }
@@ -1285,6 +1331,63 @@
       }
     });
 
+    // ── 9. Drag-and-Drop Image Replace on Review Studio Thumbnails ──
+    reviewList.addEventListener('dragover', (e) => {
+      const imgItem = e.target.closest('.temu-rv-img-item');
+      if (!imgItem) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      imgItem.classList.add('zh-drop-over');
+    });
+
+    reviewList.addEventListener('dragleave', (e) => {
+      const imgItem = e.target.closest('.temu-rv-img-item');
+      if (imgItem && !imgItem.contains(e.relatedTarget)) {
+        imgItem.classList.remove('zh-drop-over');
+      }
+    });
+
+    reviewList.addEventListener('drop', async (e) => {
+      const imgItem = e.target.closest('.temu-rv-img-item');
+      if (!imgItem) return;
+      e.preventDefault();
+      e.stopPropagation();
+      imgItem.classList.remove('zh-drop-over');
+
+      const card = imgItem.closest('.temu-rv-card');
+      const productId = card?.dataset.id;
+      const iidx = parseInt(imgItem.dataset.iidx ?? imgItem.querySelector('button[data-iidx]')?.dataset.iidx, 10);
+      const product = getProductById(productId);
+      if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) return;
+
+      let dataUrl = null;
+      const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/'));
+      if (files.length) {
+        dataUrl = await compressFile(files[0], 1200, 0.85);
+      } else {
+        const uri = (e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain') || '').trim();
+        if (/^https?:\/\/|^data:image\//i.test(uri)) {
+          dataUrl = uri.startsWith('data:image/') ? await compressImage(uri, 1200, 0.85) : uri;
+        }
+      }
+      if (!dataUrl) return;
+
+      const thumbImg = imgItem.querySelector('.temu-rv-img-thumb');
+      if (thumbImg) thumbImg.src = dataUrl;
+      if (iidx === 0) {
+        const cardThumb = card.querySelector('.temu-rv-thumb');
+        if (cardThumb) cardThumb.src = dataUrl;
+      }
+      product.images[iidx] = dataUrl;
+      await syncProductEverywhere(productId, { images: product.images, url: product.url });
+      if (productId) TemuOpenCards.add(productId);
+      showToast('Image dropped & replaced! ✓', 'ok');
+
+      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+        runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
+      }
+    });
+
     enhanceAllReviewCards();
   }
 
@@ -1520,7 +1623,27 @@
           else showToast('Failed to copy image', 'warn');
         };
 
-        // 4. Delete
+        // 4. Set Main (if not index 0)
+        if (idx > 0) {
+          const setMainOverlayBtn = document.createElement('button');
+          setMainOverlayBtn.type = 'button';
+          setMainOverlayBtn.className = 'edit-img-overlay-btn';
+          setMainOverlayBtn.innerHTML = '★ Main';
+          setMainOverlayBtn.title = 'Make this the main image';
+          setMainOverlayBtn.onclick = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const imgs = appState()?.editImages;
+            if (!Array.isArray(imgs)) return;
+            const moved = imgs.splice(idx, 1)[0];
+            imgs.unshift(moved);
+            renderEnhancedEditImages();
+            showToast('Main image updated!', 'ok');
+          };
+          overlay.appendChild(setMainOverlayBtn);
+        }
+
+        // 5. Delete
         const delOverlayBtn = document.createElement('button');
         delOverlayBtn.type = 'button';
         delOverlayBtn.className = 'edit-img-overlay-btn btn-del';
@@ -1543,6 +1666,30 @@
         editGrid.appendChild(wrap);
       });
     }
+
+    // Drag-and-drop image files onto #editImagesGrid to add fast
+    editGrid.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      editGrid.classList.add('zh-drop-over');
+    });
+    editGrid.addEventListener('dragleave', (e) => {
+      if (!editGrid.contains(e.relatedTarget)) editGrid.classList.remove('zh-drop-over');
+    });
+    editGrid.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      editGrid.classList.remove('zh-drop-over');
+      const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/'));
+      const imgs = appState()?.editImages;
+      if (!files.length || !Array.isArray(imgs)) return;
+      for (const f of files) {
+        const comp = await compressFile(f, 1200, 0.85);
+        if (comp) imgs.push(comp);
+      }
+      renderEnhancedEditImages();
+      showToast(`${files.length} image(s) added!`, 'ok');
+    });
 
     if (editModal) {
       const observer = new MutationObserver(() => {
@@ -1671,6 +1818,28 @@
       return null;
     }
 
+    function updateLightboxMeta() {
+      const counterEl = document.getElementById('lightboxCounter');
+      const setMainBtn = document.getElementById('lightboxSetMainBtn');
+      const list = getLightboxImageList();
+      if (!list || !lightboxImg?.src) {
+        if (counterEl) counterEl.classList.add('hidden');
+        if (setMainBtn) setMainBtn.classList.add('hidden');
+        return;
+      }
+      const curIdx = list.indexOf(lightboxImg.src);
+      const displayIdx = curIdx !== -1 ? curIdx + 1 : 1;
+      if (counterEl) {
+        counterEl.textContent = `${displayIdx} / ${list.length}`;
+        counterEl.classList.remove('hidden');
+      }
+      if (setMainBtn) {
+        const currentProdId = document.getElementById('editLinkId')?.value;
+        const canSetMain = !!(currentProdId && getProductById(currentProdId) && curIdx > 0);
+        setMainBtn.classList.toggle('hidden', !canSetMain);
+      }
+    }
+
     function navigateLightbox(delta) {
       if (!lightboxImg || !lightboxImg.src) return;
       const list = getLightboxImageList();
@@ -1679,6 +1848,47 @@
       const baseIdx = curIdx !== -1 ? curIdx : 0;
       const nextIdx = (baseIdx + delta + list.length) % list.length;
       lightboxImg.src = list[nextIdx];
+      updateLightboxMeta();
+    }
+
+    const lbBar = lightboxModal?.querySelector('.lightbox-bar');
+    const lbActions = lightboxModal?.querySelector('.lightbox-actions');
+    if (lbBar && !document.getElementById('lightboxCounter')) {
+      const counterEl = document.createElement('span');
+      counterEl.id = 'lightboxCounter';
+      counterEl.className = 'zh-lb-counter hidden';
+      lbBar.insertBefore(counterEl, lbBar.firstChild);
+    }
+    if (lbActions && !document.getElementById('lightboxSetMainBtn')) {
+      const setMainBtn = document.createElement('button');
+      setMainBtn.id = 'lightboxSetMainBtn';
+      setMainBtn.type = 'button';
+      setMainBtn.className = 'btn btn-ghost btn-xs hidden';
+      setMainBtn.textContent = '★ Set Main';
+      setMainBtn.title = 'Set this image as the main product image';
+      setMainBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const currentProdId = document.getElementById('editLinkId')?.value;
+        const product = getProductById(currentProdId);
+        if (!product || !Array.isArray(product.images) || !lightboxImg?.src) return;
+        const curIdx = product.images.indexOf(lightboxImg.src);
+        if (curIdx <= 0) return;
+        const moved = product.images.splice(curIdx, 1)[0];
+        product.images.unshift(moved);
+        await syncProductEverywhere(currentProdId, { images: product.images, url: product.url });
+        updateLightboxMeta();
+        showToast('Main image set! ★', 'ok');
+      };
+      lbActions.prepend(setMainBtn);
+    }
+
+    if (lightboxModal) {
+      new MutationObserver(() => {
+        if (!lightboxModal.classList.contains('hidden')) {
+          setTimeout(updateLightboxMeta, 15);
+        }
+      }).observe(lightboxModal, { attributes: true, attributeFilter: ['class'] });
     }
 
     if (imgArea && !document.getElementById('lightboxPrevBtn')) {
@@ -1990,7 +2200,30 @@
     enhanceBulkEmpty();
   }
 
+  /**
+   * Light (white) theme is the default. The app keeps the theme in chrome.storage.local
+   * "zakUIState.theme" and falls back to dark when nothing is saved. When the user never chose a
+   * theme, switch to light through the app's own Settings › Theme button (it applies + saves it).
+   */
+  function ensureDefaultLightTheme() {
+    setTimeout(() => {
+      try {
+        chrome.storage.local.get('zakUIState', (r) => {
+          const ui = (r && r.zakUIState) || {};
+          if (ui.theme) return; // the user already picked dark or light
+          const lightBtn = document.querySelector('#themeSeg button[data-theme="light"]');
+          if (!lightBtn) return;
+          const before = new Set(document.querySelectorAll('.toast-item'));
+          lightBtn.click();
+          // hide the "Light mode activated" toast — the user did not click anything
+          setTimeout(() => document.querySelectorAll('.toast-item').forEach(t => { if (!before.has(t)) t.remove(); }), 0);
+        });
+      } catch (e) { /* ignore */ }
+    }, 700);
+  }
+
   function initAll() {
+    ensureDefaultLightTheme();
     enforceSignatureIntegrity();
     syncThemeToggleIcon();
     enforceTemuButtonRemoval();

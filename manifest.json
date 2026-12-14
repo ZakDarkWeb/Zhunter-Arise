@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zhunter Arise",
-  "version": "10.3.0",
+  "version": "10.4.0",
   "description": "Product research side panel: hunt product images, videos and details from Amazon, Walmart, Sam's Club, Alibaba, AliExpress and more; bulk-hunt open tabs or a background queue; export XLSX/CSV/HTML/PDF sheets and image ZIPs.",
   "author": "Basit",
   "permissions": [
@@ -35,7 +35,7 @@
     "default_path": "sidepanel.html"
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "sw.js"
   },
   "icons": {
     "16": "icon16.png",
@@ -77,6 +77,17 @@
       "js": [
         "content.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://seller.temu.com/*"],
+      "js": ["sourcing_page.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://seller.temu.com/*"],
+      "js": ["sourcing_bridge.js"],
       "run_at": "document_idle"
     }
   ]
