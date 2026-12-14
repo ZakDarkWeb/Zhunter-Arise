@@ -998,3 +998,102 @@ body.light-mode, html.light-mode {
   justify-content: center;
   font-size: 11px;
 }
+
+
+/* ── 17. v10.5.0 Bulk Progress Modal (#bulkProgressModal) Theme Fix ── */
+.bp-head-txt h3,
+#bulkProgressTitle {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  background: none !important;
+}
+.bp-sub,
+#bulkProgressSub {
+  color: var(--ink-2) !important;
+}
+.bp-hero,
+#bpHero {
+  background: var(--surface-2) !important;
+  background-image: none !important;
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-lg) !important;
+  box-shadow: var(--shadow) !important;
+}
+.bp-ring-track {
+  stroke: var(--line-2) !important;
+}
+.bp-ring-fill {
+  stroke: var(--accent) !important;
+  filter: none !important;
+}
+.bp-ring-fill.done {
+  stroke: var(--ok) !important;
+  filter: none !important;
+}
+.bp-ring-fill.warn {
+  stroke: var(--warn) !important;
+  filter: none !important;
+}
+.bp-ring-pct {
+  color: var(--ink) !important;
+  text-shadow: none !important;
+}
+.bp-count {
+  color: var(--ink) !important;
+}
+.bp-count-of,
+.bp-count-lbl {
+  color: var(--ink-2) !important;
+}
+.bp-chip {
+  background: var(--surface) !important;
+  border: 1px solid var(--line-2) !important;
+  color: var(--ink-2) !important;
+}
+.bp-chip .bp-dot {
+  background: var(--ok) !important;
+  box-shadow: none !important;
+}
+.bp-chip-fail.on {
+  color: var(--bad) !important;
+  border-color: var(--bad-line) !important;
+  background: var(--bad-soft) !important;
+}
+.bp-chip-fail .bp-dot {
+  background: var(--bad) !important;
+  box-shadow: none !important;
+}
+.bp-eta {
+  color: var(--accent-ink) !important;
+}
+.bulk-prog-bar {
+  background: var(--surface-3) !important;
+  border: 1px solid var(--line) !important;
+}
+.bulk-prog-fill {
+  background: var(--accent) !important;
+  box-shadow: none !important;
+}
+.bulk-prog-fill.complete {
+  background: var(--ok) !important;
+}
+.bp-list-wrap {
+  background: var(--surface) !important;
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-lg) !important;
+}
+.bp-list-summary {
+  background: var(--surface-2) !important;
+  color: var(--ink-2) !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+.bp-list-wrap .bulk-prog-item,
+.bp-list-wrap .bulk-prog-row {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+.bp-list-wrap .bulk-prog-url,
+.bp-list-wrap .bulk-prog-status {
+  color: var(--ink-2) !important;
+}
