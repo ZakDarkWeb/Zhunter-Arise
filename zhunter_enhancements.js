@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.6.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.7.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.6.0',
-    sig: 'ZH-ARISE-BASIT-10.6.0'
+    version: '10.7.0',
+    sig: 'ZH-ARISE-BASIT-10.7.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.6.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.7.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -557,11 +557,58 @@
    * Helper to find a product across any available in-memory store by ID or URL.
    */
   function getProductById(productId) {
-    if (!productId) return null;
-    let prod = window.BulkState?.results?.find(x => x.id === productId);
-    if (!prod) prod = window.MasterUIState?.allRows?.find(x => x.id === productId);
-    if (!prod && window.TemuSheetRows) prod = window.TemuSheetRows.find(x => x.id === productId);
-    return prod;
+    if (productId === undefined || productId === null || productId === '') return null;
+    const pid = String(productId);
+    let prod = window.BulkState?.results?.find(x => String(x.id) === pid);
+    if (!prod) prod = window.MasterUIState?.allRows?.find(x => String(x.id) === pid);
+    if (!prod) prod = window.MasterUIState?.filteredRows?.find(x => String(x.id) === pid);
+    if (!prod && Array.isArray(window.TemuSheetRows)) prod = window.TemuSheetRows.find(x => String(x.id) === pid);
+    return prod || null;
+  }
+
+  function resolveItemIndex(card, imgItem, btn) {
+    const raw = btn?.dataset?.iidx ?? imgItem?.dataset?.iidx;
+    if (raw !== undefined && raw !== '') {
+      const parsed = parseInt(raw, 10);
+      if (Number.isInteger(parsed) && parsed >= 0) return parsed;
+    }
+    if (card && imgItem) {
+      const items = Array.from(card.querySelectorAll('.temu-rv-img-item')).filter(it => it.dataset.deleting !== '1');
+      const idx = items.indexOf(imgItem);
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  }
+
+  async function resolveReviewProduct(card) {
+    const productId = card?.dataset?.id || '';
+    let product = getProductById(productId);
+    const cardTitle = (card?.querySelector('.temu-rv-title-inp')?.value || card?.querySelector('.temu-rv-title-snippet')?.textContent || '').trim();
+    const domImgs = Array.from(card?.querySelectorAll('.temu-rv-img-thumb') || []).map(el => el.getAttribute('src') || el.src).filter(Boolean);
+
+    if (!product && typeof window.getMasterRows === 'function') {
+      try {
+        const rows = await window.getMasterRows();
+        if (Array.isArray(rows)) {
+          if (productId) product = rows.find(x => String(x.id) === String(productId));
+          if (!product && cardTitle) product = rows.find(x => (x.title || '').trim() === cardTitle);
+          if (!product && domImgs[0]) product = rows.find(x => Array.isArray(x.images) && x.images[0] === domImgs[0]);
+        }
+      } catch (_) {}
+    }
+
+    if (!product && domImgs.length) {
+      product = {
+        id: productId || ('rv_' + Date.now().toString(36)),
+        title: cardTitle,
+        images: domImgs,
+        url: card?.dataset?.url || ''
+      };
+    } else if (product && (!Array.isArray(product.images) || !product.images.length) && domImgs.length) {
+      product.images = domImgs;
+    }
+
+    return { product, productId: product?.id || productId };
   }
 
   let _syncWriteQueue = Promise.resolve();
@@ -941,23 +988,21 @@
       const delBtn = e.target.closest('button[data-action="del"], .temu-rv-img-item button.btn-danger');
       if (delBtn && delBtn.closest('#temuReviewList')) {
         const imgItem = delBtn.closest('.temu-rv-img-item');
-        const rawIdx = delBtn.dataset.iidx ?? imgItem?.dataset?.iidx;
-        const iidx = parseInt(rawIdx, 10);
-        if (!imgItem || !Number.isInteger(iidx)) return;
+        const card = delBtn.closest('.temu-rv-card');
+        const iidx = resolveItemIndex(card, imgItem, delBtn);
+        if (!imgItem || iidx < 0) return;
 
         e.preventDefault();
         e.stopImmediatePropagation();
 
-        const card = delBtn.closest('.temu-rv-card');
-        const productId = card?.dataset.id;
-        const product = getProductById(productId);
+        const { product, productId } = await resolveReviewProduct(card);
 
         if (!product || !Array.isArray(product.images)) {
           showToast('Product images data not found', 'warn');
           return;
         }
 
-        if (iidx < 0 || iidx >= product.images.length) return;
+        if (iidx >= product.images.length) return;
 
         if (product.images.length <= 1) {
           showToast('Kam az kam ek image zaruri he!', 'warn');
@@ -1030,12 +1075,11 @@
         e.stopImmediatePropagation();
 
         const card = pasteBtn.closest('.temu-rv-card');
-        const productId = card?.dataset.id;
         const imgItem = pasteBtn.closest('.temu-rv-img-item');
-        const iidx = parseInt(pasteBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
-        const product = getProductById(productId);
+        const iidx = resolveItemIndex(card, imgItem, pasteBtn);
+        const { product, productId } = await resolveReviewProduct(card);
 
-        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) {
+        if (!product || !Array.isArray(product.images) || iidx < 0 || iidx >= product.images.length) {
           showToast('Product images data not found', 'warn');
           return;
         }
@@ -1114,12 +1158,11 @@
         e.stopImmediatePropagation();
 
         const card = devBtn.closest('.temu-rv-card');
-        const productId = card?.dataset.id;
         const imgItem = devBtn.closest('.temu-rv-img-item');
-        const iidx = parseInt(devBtn.dataset.iidx ?? imgItem?.dataset?.iidx, 10);
-        const product = getProductById(productId);
+        const iidx = resolveItemIndex(card, imgItem, devBtn);
+        const { product, productId } = await resolveReviewProduct(card);
 
-        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) {
+        if (!product || !Array.isArray(product.images) || iidx < 0 || iidx >= product.images.length) {
           showToast('Product images data not found', 'warn');
           return;
         }
@@ -1163,12 +1206,11 @@
         e.stopImmediatePropagation();
 
         const card = mainBtn.closest('.temu-rv-card');
-        const productId = card?.dataset.id;
         const clickedItem = mainBtn.closest('.temu-rv-img-item');
-        const iidx = parseInt(mainBtn.dataset.iidx ?? clickedItem?.dataset?.iidx, 10);
-        const product = getProductById(productId);
+        const iidx = resolveItemIndex(card, clickedItem, mainBtn);
+        const { product, productId } = await resolveReviewProduct(card);
 
-        if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx <= 0 || iidx >= product.images.length) return;
+        if (!product || !Array.isArray(product.images) || iidx <= 0 || iidx >= product.images.length) return;
 
         const moved = product.images.splice(iidx, 1)[0];
         product.images.unshift(moved);
@@ -1355,10 +1397,9 @@
       imgItem.classList.remove('zh-drop-over');
 
       const card = imgItem.closest('.temu-rv-card');
-      const productId = card?.dataset.id;
-      const iidx = parseInt(imgItem.dataset.iidx ?? imgItem.querySelector('button[data-iidx]')?.dataset.iidx, 10);
-      const product = getProductById(productId);
-      if (!product || !Array.isArray(product.images) || !Number.isInteger(iidx) || iidx < 0 || iidx >= product.images.length) return;
+      const iidx = resolveItemIndex(card, imgItem, null);
+      const { product, productId } = await resolveReviewProduct(card);
+      if (!product || !Array.isArray(product.images) || iidx < 0 || iidx >= product.images.length) return;
 
       let dataUrl = null;
       const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/'));

@@ -1097,3 +1097,46 @@ body.light-mode, html.light-mode {
 .bp-list-wrap .bulk-prog-status {
   color: var(--ink-2) !important;
 }
+
+
+/* ── 18. v10.7.0 Spacious Review Studio Edit Box ─────────── */
+.temu-rv-expanded {
+  padding: 12px !important;
+  gap: 10px !important;
+}
+.temu-rv-title-wrap {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+.temu-rv-title-inp {
+  min-width: 140px !important;
+  height: 32px !important;
+}
+.temu-rv-gallery-wrap {
+  max-height: 320px !important;
+  min-height: 150px !important;
+  padding: 10px !important;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-lg) !important;
+  overflow-y: auto !important;
+}
+.temu-rv-gallery {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)) !important;
+  gap: 10px !important;
+}
+.temu-rv-img-item {
+  width: 100% !important;
+  padding: 6px !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r) !important;
+  gap: 6px !important;
+}
+.temu-rv-img-thumb {
+  width: 78px !important;
+  height: 78px !important;
+  object-fit: contain !important;
+  border-radius: 6px !important;
+}
