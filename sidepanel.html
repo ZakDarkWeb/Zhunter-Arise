@@ -16,7 +16,7 @@
     <div class="brand-logo-wrap"><div class="brand-logo-glow"></div><img src="icon48.png" alt="" class="brand-logo-img" data-onerror="hide" /></div>
     <div class="brand-text">
       <div class="brand-name-row"><span class="brand-name">Zhunter</span><span class="brand-pro">ARISE</span></div>
-      <div class="brand-meta"><span class="brand-version" data-version>v10.9.1</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">by</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
+      <div class="brand-meta"><span class="brand-version" data-version>v10.9.2</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">by</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
     </div>
     <div class="sp"></div>
     <button id="topTemuStorePill" class="hdr-pill-btn temu-top-pill hidden" type="button" title="Open Temu Export" style="display:none !important;">
@@ -504,7 +504,14 @@
       <div class="sec-lbl">Team Chat</div>
       <div class="card" id="teamSyncCard">
         <div class="it">
-          <div class="l"><b>Member Name</b><span>Your display name in Team Chat</span></div>
+          <div class="l"><b>1. Setup Google Sheet</b><span>Create a sheet, paste script in Extensions → Apps Script, deploy as Web App</span></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="teamChatCopyScriptBtn" class="btn btn-primary btn-xs">Copy Chat Script</button>
+            <a href="https://sheets.new" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-xs">New Sheet ↗</a>
+          </div>
+        </div>
+        <div class="it">
+          <div class="l"><b>Member Name</b><span>Auto-filled from your license (or set manually)</span></div>
           <input type="text" id="teamMemberName" class="inp" style="width:150px" placeholder="e.g. Ali" autocomplete="off" />
         </div>
         <div class="it" style="flex-direction:column;align-items:stretch;gap:6px;">
@@ -521,7 +528,7 @@
         </div>
       </div>
 
-      <p class="hint">Zhunter Arise <span data-version>v10.9.1</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
+      <p class="hint">Zhunter Arise <span data-version>v10.9.2</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
     </div>
   </section>
 

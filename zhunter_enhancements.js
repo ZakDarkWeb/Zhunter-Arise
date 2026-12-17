@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.1 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.2 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.1',
-    sig: 'ZH-ARISE-BASIT-10.9.1'
+    version: '10.9.2',
+    sig: 'ZH-ARISE-BASIT-10.9.2'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.1 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.2 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2296,13 +2296,84 @@
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
   let _teamSyncCfg = { member: '', url: '', secret: '' };
+  const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional password
+const SHEET_CHAT = 'Team_Chat';
+
+function getOrCreateChatSheet(ss) {
+  let sh = ss.getSheetByName(SHEET_CHAT);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_CHAT);
+    const headers = ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL'];
+    sh.appendRow(headers);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eef2ff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const data = JSON.parse(raw);
+    if (SECRET_KEY && String(data.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = new Date();
+    const member = String(data.member || 'Unknown').trim();
+    const msgText = String(data.message || '').trim().slice(0, 1000);
+    const prodTitle = String(data.productTitle || '').trim().slice(0, 200);
+    const prodUrl = String(data.productUrl || '').trim().slice(0, 500);
+    if (!msgText && !prodUrl) return jsonOut({ ok: false, error: 'Empty message' });
+    const chatSheet = getOrCreateChatSheet(ss);
+    const msgId = String(now.getTime()) + '_' + Math.random().toString(36).slice(2, 6);
+    chatSheet.appendRow([msgId, now.toISOString(), member, msgText, prodTitle, prodUrl]);
+    return jsonOut({ ok: true, id: msgId, ts: now.toISOString() });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
+}
+
+function doGet(e) {
+  try {
+    const params = (e && e.parameter) || {};
+    if (String(params.action || '').trim() === 'chat_list') {
+      if (SECRET_KEY && String(params.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const chatSheet = getOrCreateChatSheet(ss);
+      const lastRow = chatSheet.getLastRow();
+      if (lastRow <= 1) return jsonOut({ ok: true, messages: [] });
+      const limit = Math.min(Math.max(Number(params.limit || 60), 1), 150);
+      const startRow = Math.max(2, lastRow - limit + 1);
+      const values = chatSheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
+      const messages = values.map(r => ({
+        id: String(r[0] || ''),
+        ts: r[1] ? new Date(r[1]).toISOString() : '',
+        member: String(r[2] || 'Member'),
+        message: String(r[3] || ''),
+        productTitle: String(r[4] || ''),
+        productUrl: String(r[5] || '')
+      })).filter(m => m.id || m.message || m.productUrl);
+      return jsonOut({ ok: true, messages });
+    }
+    return jsonOut({ ok: true, service: 'Zhunter Arise Team Chat' });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
+}`;
 
   async function loadTeamSyncConfig() {
     try {
       if (!chrome?.storage?.local) return _teamSyncCfg;
-      const res = await chrome.storage.local.get(TEAM_SYNC_KEY);
+      const res = await chrome.storage.local.get([TEAM_SYNC_KEY, 'zhLicState']);
       if (res && res[TEAM_SYNC_KEY]) {
         _teamSyncCfg = { ..._teamSyncCfg, ...res[TEAM_SYNC_KEY] };
+      }
+      const licName = res?.zhLicState?.active && res?.zhLicState?.memberName ? String(res.zhLicState.memberName).trim() : '';
+      if (licName) {
+        _teamSyncCfg.member = licName;
       }
     } catch (_) {}
     return _teamSyncCfg;
@@ -2339,11 +2410,30 @@
     const urlEl = document.getElementById('teamSyncUrl');
     const secEl = document.getElementById('teamSyncSecret');
     const testBtn = document.getElementById('teamSyncTestBtn');
+    const copyScriptBtn = document.getElementById('teamChatCopyScriptBtn');
+
+    if (copyScriptBtn) {
+      copyScriptBtn.onclick = async () => {
+        const ok = await copyTextToClipboard(TEAM_CHAT_APPS_SCRIPT);
+        showToast(ok ? 'Chat script copied! Paste in Extensions → Apps Script ✓' : 'Copy failed', ok ? 'ok' : 'err');
+      };
+    }
 
     if (memEl) {
       memEl.value = _teamSyncCfg.member || '';
       memEl.onchange = () => saveTeamSyncConfig({ member: memEl.value.trim() });
     }
+    try {
+      chrome?.storage?.onChanged?.addListener((changes, area) => {
+        if (area === 'local' && changes.zhLicState?.newValue?.memberName) {
+          const licName = String(changes.zhLicState.newValue.memberName).trim();
+          if (licName) {
+            saveTeamSyncConfig({ member: licName });
+            if (memEl) memEl.value = licName;
+          }
+        }
+      });
+    } catch (_) {}
     if (urlEl) {
       urlEl.value = _teamSyncCfg.url || '';
       urlEl.onchange = () => saveTeamSyncConfig({ url: urlEl.value.trim() });

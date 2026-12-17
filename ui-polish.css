@@ -1287,3 +1287,15 @@ body.light-mode, html.light-mode {
   flex: 1;
   min-width: 0;
 }
+
+
+/* ── 20. v10.9.2 Settings .it .l Stack Fix ────────────────── */
+.it .l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#teamSyncCard .it {
+  flex-wrap: wrap;
+}
