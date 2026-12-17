@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.4 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.5 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.4',
-    sig: 'ZH-ARISE-BASIT-10.9.4'
+    version: '10.9.5',
+    sig: 'ZH-ARISE-BASIT-10.9.5'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.4 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.5 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2295,8 +2295,9 @@
   // 12. TEAM CHAT CONFIG (GOOGLE SHEETS CHAT ONLY)
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
+  const IS_TEAM_BUILD = false;
   const DEFAULT_CHAT_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
-  let _teamSyncCfg = { member: '', url: DEFAULT_CHAT_URL, secret: '' };
+  let _teamSyncCfg = { member: IS_TEAM_BUILD ? '' : `${_SIG_OWNER} (Owner)`, url: DEFAULT_CHAT_URL, secret: '' };
   const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional password
 const SHEET_CHAT = 'Team_Chat';
 
@@ -2378,6 +2379,8 @@ function doGet(e) {
       const licName = res?.zhLicState?.active && res?.zhLicState?.memberName ? String(res.zhLicState.memberName).trim() : '';
       if (licName) {
         _teamSyncCfg.member = licName;
+      } else if (!IS_TEAM_BUILD && !_teamSyncCfg.member) {
+        _teamSyncCfg.member = `${_SIG_OWNER} (Owner)`;
       }
     } catch (_) {}
     return _teamSyncCfg;
