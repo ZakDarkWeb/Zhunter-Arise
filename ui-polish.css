@@ -1426,3 +1426,43 @@ body.light-mode, html.light-mode {
   font-weight: 600;
   text-transform: uppercase;
 }
+
+
+/* ── 24. v11.0.1 Google Sheet Sourcing & License Card Fix ── */
+.it.zh-lic-it-col {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+.zs-intro {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.zs-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.zs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.zh-lic-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.zs-url {
+  width: 100% !important;
+}
+.zh-lic-activate {
+  width: 100%;
+}

@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 11.0.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 11.0.1 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '11.0.0',
-    sig: 'ZH-ARISE-BASIT-11.0.0'
+    version: '11.0.1',
+    sig: 'ZH-ARISE-BASIT-11.0.1'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v11.0.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v11.0.1 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
