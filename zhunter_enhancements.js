@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.8.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.8.0',
-    sig: 'ZH-ARISE-BASIT-10.8.0'
+    version: '10.9.0',
+    sig: 'ZH-ARISE-BASIT-10.9.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.8.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2491,6 +2491,283 @@
     }, 300000);
   }
 
+  // ══════════════════════════════════════════════════════════════
+  // 13. TEAM CHAT ENGINE (FREE GOOGLE SHEETS POLLING CHAT)
+  // ══════════════════════════════════════════════════════════════
+  function initTeamChat() {
+    const chatBtn = document.getElementById('teamChatBtn');
+    const modal = document.getElementById('teamChatModal');
+    const closeBtn = document.getElementById('teamChatCloseBtn');
+    const refreshBtn = document.getElementById('teamChatRefreshBtn');
+    const msgList = document.getElementById('teamChatMessages');
+    const inputEl = document.getElementById('teamChatInput');
+    const sendBtn = document.getElementById('teamChatSendBtn');
+    const shareBtn = document.getElementById('chatShareProductBtn');
+    const attachPreview = document.getElementById('chatAttachmentPreview');
+    const attachTitleEl = document.getElementById('chatAttachmentTitle');
+    const attachClearBtn = document.getElementById('chatAttachmentClearBtn');
+    const memberBadge = document.getElementById('chatMemberBadge');
+    const unreadBadge = document.getElementById('teamChatUnread');
+    if (!chatBtn || !modal || !msgList) return;
+
+    let _chatMessages = [];
+    let _lastSeenId = '';
+    let _unreadCount = 0;
+    let _pendingAttachment = null;
+    let _pollTimer = null;
+
+    function isModalOpen() {
+      return !modal.classList.contains('hidden');
+    }
+
+    function updateUnreadUI() {
+      if (!unreadBadge) return;
+      if (_unreadCount > 0 && !isModalOpen()) {
+        unreadBadge.textContent = _unreadCount > 99 ? '99+' : String(_unreadCount);
+        unreadBadge.classList.remove('hidden');
+      } else {
+        unreadBadge.classList.add('hidden');
+      }
+    }
+
+    function formatChatTime(iso) {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function renderChatMessages() {
+      if (memberBadge) {
+        memberBadge.textContent = _teamSyncCfg.member || 'Set name in Settings';
+      }
+      if (!_teamSyncCfg.url || !/^https:\/\/script\.google\.com\//i.test(_teamSyncCfg.url.trim())) {
+        msgList.innerHTML = '';
+        const empty = document.createElement('div');
+        empty.className = 'zh-chat-empty';
+        empty.textContent = 'Team Chat use karne ke liye Settings → Team Sync me Google Apps Script URL aur Member Name save karein.';
+        msgList.appendChild(empty);
+        return;
+      }
+      if (!_chatMessages.length) {
+        msgList.innerHTML = '';
+        const empty = document.createElement('div');
+        empty.className = 'zh-chat-empty';
+        empty.textContent = 'Abhi koi message nahi hai. Apni team ko pehla message bhejein!';
+        msgList.appendChild(empty);
+        return;
+      }
+
+      const wasAtBottom = (msgList.scrollHeight - msgList.scrollTop - msgList.clientHeight) < 40;
+      msgList.innerHTML = '';
+      const myName = (_teamSyncCfg.member || '').trim().toLowerCase();
+
+      for (const m of _chatMessages) {
+        const isMine = myName && (m.member || '').trim().toLowerCase() === myName;
+        const row = document.createElement('div');
+        row.className = 'zh-chat-msg' + (isMine ? ' mine' : '');
+
+        const meta = document.createElement('div');
+        meta.className = 'zh-chat-meta';
+        const sender = document.createElement('span');
+        sender.className = 'zh-chat-sender';
+        sender.textContent = m.member || 'Member';
+        const time = document.createElement('span');
+        time.textContent = formatChatTime(m.ts);
+        meta.appendChild(sender);
+        if (time.textContent) meta.appendChild(time);
+
+        const bubble = document.createElement('div');
+        bubble.className = 'zh-chat-bubble';
+        if (m.message) {
+          const txt = document.createElement('div');
+          txt.textContent = m.message;
+          bubble.appendChild(txt);
+        }
+        if (m.productUrl) {
+          const link = document.createElement('a');
+          link.className = 'zh-chat-prod-link';
+          link.href = m.productUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = '🔗 ' + (m.productTitle || m.productUrl);
+          bubble.appendChild(link);
+        }
+
+        row.appendChild(meta);
+        row.appendChild(bubble);
+        msgList.appendChild(row);
+      }
+
+      if (wasAtBottom || _chatMessages.length <= 15) {
+        msgList.scrollTop = msgList.scrollHeight;
+      }
+    }
+
+    async function fetchChatMessages({ silent = false } = {}) {
+      if (!_teamSyncCfg.url || !/^https:\/\/script\.google\.com\//i.test(_teamSyncCfg.url.trim())) {
+        if (!silent) renderChatMessages();
+        return;
+      }
+      try {
+        const urlObj = new URL(_teamSyncCfg.url.trim());
+        urlObj.searchParams.set('action', 'chat_list');
+        urlObj.searchParams.set('limit', '60');
+        if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
+
+        const resp = await fetch(urlObj.toString(), { method: 'GET' });
+        const data = await resp.json();
+        if (data && data.ok && Array.isArray(data.messages)) {
+          const prevLast = _lastSeenId;
+          _chatMessages = data.messages;
+          const newest = _chatMessages[_chatMessages.length - 1];
+          if (newest && newest.id) {
+            if (!isModalOpen() && prevLast && newest.id !== prevLast) {
+              const prevIdx = _chatMessages.findIndex(x => x.id === prevLast);
+              const delta = prevIdx >= 0 ? (_chatMessages.length - 1 - prevIdx) : 1;
+              if (delta > 0) _unreadCount += delta;
+            }
+            _lastSeenId = newest.id;
+          }
+          if (isModalOpen()) {
+            _unreadCount = 0;
+            renderChatMessages();
+          }
+          updateUnreadUI();
+        }
+      } catch (err) {
+        if (!silent) console.warn('[ZHunter Chat] Fetch error:', err);
+      }
+    }
+
+    async function sendChatMessage() {
+      const text = (inputEl?.value || '').trim();
+      if (!text && !_pendingAttachment) return;
+      if (!_teamSyncCfg.url || !/^https:\/\/script\.google\.com\//i.test(_teamSyncCfg.url.trim())) {
+        showToast('Pehle Settings → Team Sync me Web App URL save karein!', 'warn');
+        return;
+      }
+      if (!_teamSyncCfg.member) {
+        showToast('Pehle Settings → Team Sync me apna Member Name likhein!', 'warn');
+        return;
+      }
+
+      const prodTitle = _pendingAttachment?.title || '';
+      const prodUrl = _pendingAttachment?.url || '';
+
+      // Optimistic local append
+      _chatMessages.push({
+        id: 'local_' + Date.now(),
+        ts: new Date().toISOString(),
+        member: _teamSyncCfg.member,
+        message: text,
+        productTitle: prodTitle,
+        productUrl: prodUrl
+      });
+      if (inputEl) inputEl.value = '';
+      _pendingAttachment = null;
+      if (attachPreview) attachPreview.classList.add('hidden');
+      renderChatMessages();
+      msgList.scrollTop = msgList.scrollHeight;
+
+      if (sendBtn) sendBtn.disabled = true;
+      try {
+        const resp = await fetch(_teamSyncCfg.url.trim(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'chat_send',
+            secret: _teamSyncCfg.secret || '',
+            member: _teamSyncCfg.member,
+            message: text,
+            productTitle: prodTitle,
+            productUrl: prodUrl
+          })
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        setTimeout(() => fetchChatMessages({ silent: true }), 600);
+      } catch (err) {
+        showToast('Message send failed — check connection/URL', 'err');
+      } finally {
+        if (sendBtn) sendBtn.disabled = false;
+        inputEl?.focus();
+      }
+    }
+
+    function openChatModal() {
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+      _unreadCount = 0;
+      updateUnreadUI();
+      renderChatMessages();
+      fetchChatMessages();
+      clearInterval(_pollTimer);
+      _pollTimer = setInterval(() => {
+        if (isModalOpen()) fetchChatMessages({ silent: true });
+      }, 5000);
+      setTimeout(() => inputEl?.focus(), 60);
+    }
+
+    function closeChatModal() {
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+      clearInterval(_pollTimer);
+      _pollTimer = null;
+    }
+
+    chatBtn.addEventListener('click', openChatModal);
+    closeBtn?.addEventListener('click', closeChatModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeChatModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isModalOpen()) closeChatModal();
+    });
+    refreshBtn?.addEventListener('click', () => fetchChatMessages());
+    sendBtn?.addEventListener('click', sendChatMessage);
+    inputEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    shareBtn?.addEventListener('click', async () => {
+      try {
+        if (chrome?.tabs?.query) {
+          const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+          const tab = tabs && tabs[0];
+          if (tab && /^https?:/i.test(tab.url || '')) {
+            _pendingAttachment = { title: tab.title || tab.url, url: tab.url };
+            if (attachTitleEl) attachTitleEl.textContent = '📎 ' + _pendingAttachment.title;
+            attachPreview?.classList.remove('hidden');
+            inputEl?.focus();
+            return;
+          }
+        }
+      } catch (_) {}
+      showToast('Koi active product tab nahi mila', 'warn');
+    });
+
+    attachClearBtn?.addEventListener('click', () => {
+      _pendingAttachment = null;
+      attachPreview?.classList.add('hidden');
+    });
+
+    // Background unread check every 30s when Team Sync URL is configured
+    setTimeout(() => {
+      if (_teamSyncCfg.url && _teamSyncCfg.enabled) fetchChatMessages({ silent: true });
+    }, 2500);
+    setInterval(() => {
+      if (!isModalOpen() && _teamSyncCfg.url && _teamSyncCfg.enabled && document.visibilityState === 'visible') {
+        fetchChatMessages({ silent: true });
+      }
+    }, 30000);
+  }
+
   function initAll() {
     ensureDefaultLightTheme();
     enforceSignatureIntegrity();
@@ -2505,6 +2782,7 @@
     initAiStudioLaunchers();
     initLifecycleFlush();
     initTeamSync();
+    initTeamChat();
 
     const themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {
