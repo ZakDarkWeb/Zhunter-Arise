@@ -35,6 +35,7 @@
   const K_SEEN = 'zhLicLastSeen';
   const K_REMOTE = 'zhLicRemote';
   const DEFAULT_REMOTE_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
+  const OWNER_BYPASS = true;
   const DAY_MS = 86400000;
 
   // ── Small helpers ───────────────────────────────────────────
@@ -242,6 +243,18 @@
     if (!state.deviceBytes) {
       state.deviceBytes = await getDeviceBytes();
       state.deviceId = formatDeviceId(state.deviceBytes);
+    }
+    if (OWNER_BYPASS) {
+      state.active = true;
+      state.expiryDay = 0;
+      state.memberName = 'Basit';
+      state.reason = '';
+      await storageSet('local', { zhLicState: { active: true, until: 0, memberName: 'Basit', deviceId: state.deviceId } });
+      state.checked = true;
+      _readyResolve();
+      applyLockUi();
+      renderSettingsCard();
+      return true;
     }
     const local = await storageGet('local', [K_CODE, K_SEEN, K_REMOTE]);
     let code = local[K_CODE];
@@ -478,7 +491,9 @@
     const l = el('div', 'l');
     const b = el('b', '', 'Temu Upload');
     let sub;
-    if (state.active) {
+    if (OWNER_BYPASS) {
+      sub = 'Owner — Unlimited (No activation code needed)';
+    } else if (state.active) {
       sub = state.expiryDay ? `Active — ${fmtDate(state.expiryDay)} tak valid` : 'Active — Lifetime';
     } else {
       sub = state.reason || 'Locked — activation code chahiye';
@@ -493,7 +508,9 @@
     card.append(dev);
 
     const form = el('div', 'it zh-lic-it-col');
-    if (state.active) {
+    if (OWNER_BYPASS) {
+      form.append(el('span', 'hint', 'Owner build active — is profile par code nahi lagta aur revoke nahi hota.'));
+    } else if (state.active) {
       const off = el('button', 'btn btn-ghost btn-xs', 'Remove code from this device');
       off.type = 'button';
       off.addEventListener('click', () => { if (confirm('Activation code is device se hata dein? Temu Upload lock ho jayega.')) deactivate(); });
