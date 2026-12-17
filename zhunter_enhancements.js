@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.5 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.6 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.5',
-    sig: 'ZH-ARISE-BASIT-10.9.5'
+    version: '10.9.6',
+    sig: 'ZH-ARISE-BASIT-10.9.6'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.5 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.6 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2533,9 +2533,29 @@ function doGet(e) {
       }
     }
 
+    function appendMemberWithRole(container, rawName) {
+      container.textContent = '';
+      const str = String(rawName || 'Member').trim();
+      const isOwner = /\(owner\)$/i.test(str);
+      const cleanName = str.replace(/\s*\(owner\)$/i, '').trim() || str;
+      const nameEl = document.createElement('span');
+      nameEl.textContent = cleanName;
+      container.appendChild(nameEl);
+      if (isOwner) {
+        const badge = document.createElement('span');
+        badge.className = 'zh-owner-tag';
+        badge.textContent = 'OWNER';
+        container.appendChild(badge);
+      }
+    }
+
     function renderChatMessages() {
       if (memberBadge) {
-        memberBadge.textContent = _teamSyncCfg.member || 'Set name in Settings';
+        if (_teamSyncCfg.member) {
+          appendMemberWithRole(memberBadge, _teamSyncCfg.member);
+        } else {
+          memberBadge.textContent = 'Set name in Settings';
+        }
       }
       if (!_teamSyncCfg.url || !/^https:\/\/script\.google\.com\//i.test(_teamSyncCfg.url.trim())) {
         msgList.innerHTML = '';
@@ -2567,7 +2587,7 @@ function doGet(e) {
         meta.className = 'zh-chat-meta';
         const sender = document.createElement('span');
         sender.className = 'zh-chat-sender';
-        sender.textContent = m.member || 'Member';
+        appendMemberWithRole(sender, m.member || 'Member');
         const time = document.createElement('span');
         time.textContent = formatChatTime(m.ts);
         meta.appendChild(sender);

@@ -1324,3 +1324,29 @@ body.light-mode, html.light-mode {
   border-radius: 50%;
   background: var(--accent);
 }
+
+
+/* ── 22. v10.9.6 Professional Team Chat OWNER Role Tag ────── */
+.zh-chat-member-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 185px;
+}
+.zh-chat-sender {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.zh-owner-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  color: var(--warn);
+  font: 700 8.5px/1.1 var(--font);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
