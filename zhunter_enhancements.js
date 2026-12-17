@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.6 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.7 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.6',
-    sig: 'ZH-ARISE-BASIT-10.9.6'
+    version: '10.9.7',
+    sig: 'ZH-ARISE-BASIT-10.9.7'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.6 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.7 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2491,6 +2491,7 @@ function doGet(e) {
     const chatBtn = document.getElementById('teamChatBtn');
     const modal = document.getElementById('teamChatModal');
     const closeBtn = document.getElementById('teamChatCloseBtn');
+    const clearBtn = document.getElementById('teamChatClearBtn');
     const refreshBtn = document.getElementById('teamChatRefreshBtn');
     const msgList = document.getElementById('teamChatMessages');
     const inputEl = document.getElementById('teamChatInput');
@@ -2508,6 +2509,14 @@ function doGet(e) {
     let _unreadCount = 0;
     let _pendingAttachment = null;
     let _pollTimer = null;
+    let _clearedAtMs = 0;
+    const CHAT_CLEAR_KEY = 'zhunter_chat_cleared_at';
+
+    try {
+      chrome?.storage?.local?.get(CHAT_CLEAR_KEY, (r) => {
+        if (r && r[CHAT_CLEAR_KEY]) _clearedAtMs = Number(r[CHAT_CLEAR_KEY]) || 0;
+      });
+    } catch (_) {}
 
     function isModalOpen() {
       return !modal.classList.contains('hidden');
@@ -2595,6 +2604,13 @@ function doGet(e) {
 
         const bubble = document.createElement('div');
         bubble.className = 'zh-chat-bubble';
+        bubble.title = 'Double-click to copy message';
+        bubble.ondblclick = async () => {
+          const copyVal = [m.message, m.productUrl].filter(Boolean).join('\n');
+          if (copyVal && await copyTextToClipboard(copyVal)) {
+            showToast('Message copied!', 'ok');
+          }
+        };
         if (m.message) {
           const txt = document.createElement('div');
           txt.textContent = m.message;
@@ -2635,7 +2651,11 @@ function doGet(e) {
         const data = await resp.json();
         if (data && data.ok && Array.isArray(data.messages)) {
           const prevLast = _lastSeenId;
-          _chatMessages = data.messages;
+          _chatMessages = data.messages.filter(m => {
+            if (!_clearedAtMs || !m.ts) return true;
+            const t = Date.parse(m.ts);
+            return Number.isNaN(t) || t > _clearedAtMs;
+          });
           const newest = _chatMessages[_chatMessages.length - 1];
           if (newest && newest.id) {
             if (!isModalOpen() && prevLast && newest.id !== prevLast) {
@@ -2740,6 +2760,29 @@ function doGet(e) {
       if (e.key === 'Escape' && isModalOpen()) closeChatModal();
     });
     refreshBtn?.addEventListener('click', () => fetchChatMessages());
+    clearBtn?.addEventListener('click', async () => {
+      _clearedAtMs = Date.now();
+      _chatMessages = [];
+      _unreadCount = 0;
+      updateUnreadUI();
+      try {
+        await chrome?.storage?.local?.set({ [CHAT_CLEAR_KEY]: _clearedAtMs });
+      } catch (_) {}
+      renderChatMessages();
+
+      if (!IS_TEAM_BUILD && _teamSyncCfg.url && window.confirm('Clear chat history for EVERYONE on the team sheet as well? (Cancel = New Chat only on your screen)')) {
+        try {
+          await fetch(_teamSyncCfg.url.trim(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'chat_clear', secret: _teamSyncCfg.secret || '' })
+          });
+          showToast('Chat cleared for everyone ✓', 'ok');
+          return;
+        } catch (_) {}
+      }
+      showToast('New chat started ✓', 'ok');
+    });
     sendBtn?.addEventListener('click', sendChatMessage);
     inputEl?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
