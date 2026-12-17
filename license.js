@@ -259,7 +259,7 @@
     if (!local[K_SEEN] || now > local[K_SEEN]) await storageSet('local', { [K_SEEN]: now });
 
     // Shared with the background & Team Chat.
-    await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName } });
+    await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName, deviceId: state.deviceId } });
 
     state.checked = true;
     _readyResolve();
@@ -276,7 +276,7 @@
         const prevReason = state.reason;
         applyStateFromResult(nextRes);
         if (state.active !== prevActive || state.expiryDay !== prevExp || state.reason !== prevReason) {
-          await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName } });
+          await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName, deviceId: state.deviceId } });
           applyLockUi();
           renderSettingsCard();
           if (!state.active) {

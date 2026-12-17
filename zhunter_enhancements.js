@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 11.0.2 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 11.0.3 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '11.0.2',
-    sig: 'ZH-ARISE-BASIT-11.0.2'
+    version: '11.0.3',
+    sig: 'ZH-ARISE-BASIT-11.0.3'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v11.0.2 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v11.0.3 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2299,6 +2299,19 @@
   const OWNER_API_KEY = 'BASIT-OWNER-2026';
   const DEFAULT_CHAT_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
   let _teamSyncCfg = { member: IS_TEAM_BUILD ? '' : `${_SIG_OWNER} (Owner)`, url: DEFAULT_CHAT_URL, secret: '', productSync: true };
+
+  async function getLicAccess() {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(['zhLicState'], (res) => {
+          const st = (res && res.zhLicState) || {};
+          resolve({ active: Boolean(st.active), deviceId: String(st.deviceId || '') });
+        });
+      } catch (_) {
+        resolve({ active: !IS_TEAM_BUILD, deviceId: '' });
+      }
+    });
+  }
   let _syncedProdUrls = new Set();
   const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional shared secret
 const OWNER_KEY = 'BASIT-OWNER-2026'; // Owner-only access key
@@ -2508,16 +2521,22 @@ function doGet(e) {
     }
     if (!toSend.length) return;
     try {
-      await fetch(_teamSyncCfg.url.trim(), {
+      const lic = await getLicAccess();
+      if (IS_TEAM_BUILD && !lic.active) return;
+      const resp = await fetch(_teamSyncCfg.url.trim(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'product_add',
           secret: _teamSyncCfg.secret || '',
+          ownerKey: !IS_TEAM_BUILD ? OWNER_API_KEY : '',
+          deviceId: lic.deviceId,
           member: _teamSyncCfg.member,
           items: toSend.slice(0, 40)
         })
       });
+      const data = await resp.json().catch(() => null);
+      if (data && data.revoked && window.zhLicenseRefresh) window.zhLicenseRefresh();
     } catch (_) {}
   }
 
@@ -2597,8 +2616,11 @@ function doGet(e) {
         testBtn.textContent = 'Checking…';
         try {
           const urlObj = new URL(url);
+          const lic = await getLicAccess();
           urlObj.searchParams.set('action', 'chat_list');
           urlObj.searchParams.set('limit', '1');
+          if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
+          if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
           if (secEl?.value) urlObj.searchParams.set('secret', secEl.value);
           const resp = await fetch(urlObj.toString(), { method: 'GET' });
           const data = await resp.json();
@@ -2771,13 +2793,27 @@ function doGet(e) {
         return;
       }
       try {
+        const lic = await getLicAccess();
+        if (IS_TEAM_BUILD && !lic.active) {
+          _chatMessages = [];
+          if (!silent) renderChatMessages();
+          return;
+        }
         const urlObj = new URL(_teamSyncCfg.url.trim());
         urlObj.searchParams.set('action', 'chat_list');
         urlObj.searchParams.set('limit', '60');
+        if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
+        if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
         if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
 
         const resp = await fetch(urlObj.toString(), { method: 'GET' });
         const data = await resp.json();
+        if (data && data.revoked) {
+          if (window.zhLicenseRefresh) window.zhLicenseRefresh();
+          _chatMessages = [];
+          if (!silent) renderChatMessages();
+          return;
+        }
         if (data && data.ok && Array.isArray(data.messages)) {
           const prevLast = _lastSeenId;
           _chatMessages = data.messages.filter(m => {
@@ -2837,12 +2873,19 @@ function doGet(e) {
 
       if (sendBtn) sendBtn.disabled = true;
       try {
+        const lic = await getLicAccess();
+        if (IS_TEAM_BUILD && !lic.active) {
+          showToast('License locked/revoked — Team Chat band hai', 'err');
+          return;
+        }
         const resp = await fetch(_teamSyncCfg.url.trim(), {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'chat_send',
             secret: _teamSyncCfg.secret || '',
+            ownerKey: !IS_TEAM_BUILD ? OWNER_API_KEY : '',
+            deviceId: lic.deviceId,
             member: _teamSyncCfg.member,
             message: text,
             productTitle: prodTitle,
@@ -2850,6 +2893,12 @@ function doGet(e) {
           })
         });
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const sData = await resp.json().catch(() => null);
+        if (sData && sData.revoked) {
+          if (window.zhLicenseRefresh) window.zhLicenseRefresh();
+          showToast('License revoked — Sheet access band hai', 'err');
+          return;
+        }
         setTimeout(() => fetchChatMessages({ silent: true }), 600);
       } catch (err) {
         showToast('Message send failed — check connection/URL', 'err');
@@ -3000,16 +3049,27 @@ function doGet(e) {
 
     async function fetchListedProducts() {
       if (!prodListEl || !_teamSyncCfg.url) return;
+      const lic = await getLicAccess();
+      if (IS_TEAM_BUILD && !lic.active) {
+        prodListEl.innerHTML = '<div class="zh-chat-empty">License locked/revoked — Sheet access band hai.</div>';
+        return;
+      }
       prodListEl.innerHTML = '<div class="zh-chat-empty">Loading listed products…</div>';
       try {
         const urlObj = new URL(_teamSyncCfg.url.trim());
         urlObj.searchParams.set('action', 'product_list');
         urlObj.searchParams.set('member', _teamSyncCfg.member || '');
+        if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
         if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
         if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
 
         const resp = await fetch(urlObj.toString(), { method: 'GET' });
         const data = await resp.json();
+        if (data && data.revoked) {
+          if (window.zhLicenseRefresh) window.zhLicenseRefresh();
+          prodListEl.innerHTML = '<div class="zh-chat-empty">License revoked — Sheet access band hai.</div>';
+          return;
+        }
         if (data && data.ok && Array.isArray(data.products)) {
           _loadedProducts = data.products;
           if (prodMemberSel) {
