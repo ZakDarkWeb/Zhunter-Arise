@@ -16,7 +16,7 @@
     <div class="brand-logo-wrap"><div class="brand-logo-glow"></div><img src="icon48.png" alt="" class="brand-logo-img" data-onerror="hide" /></div>
     <div class="brand-text">
       <div class="brand-name-row"><span class="brand-name">Zhunter</span><span class="brand-pro">ARISE</span></div>
-      <div class="brand-meta"><span class="brand-version" data-version>v10.9.7</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">By</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
+      <div class="brand-meta"><span class="brand-version" data-version>v11.0.0</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">By</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
     </div>
     <div class="sp"></div>
     <button id="topTemuStorePill" class="hdr-pill-btn temu-top-pill hidden" type="button" title="Open Temu Export" style="display:none !important;">
@@ -523,12 +523,16 @@
           <input type="password" id="teamSyncSecret" class="inp" style="width:150px" placeholder="Optional" autocomplete="off" />
         </div>
         <div class="it">
+          <div class="l"><b>Share my listed products</b><span>Save your hunted/exported products to Team Catalog so you can share them in Chat</span></div>
+          <label class="sw"><input type="checkbox" id="teamProductSyncEnabled" checked><i></i></label>
+        </div>
+        <div class="it">
           <div class="l"><b id="teamSyncStatusLbl">Status: <span id="teamSyncStatus">Not configured</span></b><span>Team Chat</span></div>
           <button type="button" id="teamSyncTestBtn" class="btn btn-ghost btn-xs">Test Chat</button>
         </div>
       </div>
 
-      <p class="hint">Zhunter Arise <span data-version>v10.9.7</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
+      <p class="hint">Zhunter Arise <span data-version>v11.0.0</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
     </div>
   </section>
 
@@ -1706,10 +1710,21 @@
           <span id="chatMemberBadge" class="zh-chat-member-pill">Not set</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <button id="teamChatProductsBtn" class="btn btn-ghost btn-xs" type="button" title="Browse & share listed products">📦 Products</button>
           <button id="teamChatClearBtn" class="btn btn-ghost btn-xs" type="button" title="New chat / Clear history">🗑️</button>
           <button id="teamChatRefreshBtn" class="btn btn-ghost btn-xs" type="button" title="Refresh messages">↻</button>
           <button id="teamChatCloseBtn" class="modal-close" type="button" aria-label="Close">✕</button>
         </div>
+      </div>
+      <div id="teamProductsPanel" class="modal-body zh-products-panel hidden">
+        <div class="zh-prod-toolbar">
+          <input id="teamProdSearch" type="search" class="inp" placeholder="Search title or store…" autocomplete="off" />
+          <select id="teamProdMemberFilter" class="sel hidden" aria-label="Filter by member"></select>
+          <select id="teamProdStoreFilter" class="sel" aria-label="Filter by store">
+            <option value="all">All stores</option>
+          </select>
+        </div>
+        <div id="teamProdList" class="zh-prod-list"></div>
       </div>
       <div id="teamChatMessages" class="modal-body zh-chat-messages">
         <div class="zh-chat-empty">Loading messages…</div>

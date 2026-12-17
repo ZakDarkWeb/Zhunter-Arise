@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.7 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 11.0.0 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.7',
-    sig: 'ZH-ARISE-BASIT-10.9.7'
+    version: '11.0.0',
+    sig: 'ZH-ARISE-BASIT-11.0.0'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.7 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v11.0.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -2296,16 +2296,19 @@
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
   const IS_TEAM_BUILD = false;
+  const OWNER_API_KEY = 'BASIT-OWNER-2026';
   const DEFAULT_CHAT_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
-  let _teamSyncCfg = { member: IS_TEAM_BUILD ? '' : `${_SIG_OWNER} (Owner)`, url: DEFAULT_CHAT_URL, secret: '' };
-  const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional password
+  let _teamSyncCfg = { member: IS_TEAM_BUILD ? '' : `${_SIG_OWNER} (Owner)`, url: DEFAULT_CHAT_URL, secret: '', productSync: true };
+  let _syncedProdUrls = new Set();
+  const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional shared secret
+const OWNER_KEY = 'BASIT-OWNER-2026'; // Owner-only access key
 const SHEET_CHAT = 'Team_Chat';
+const SHEET_PRODUCTS = 'Listed_Products';
 
-function getOrCreateChatSheet(ss) {
-  let sh = ss.getSheetByName(SHEET_CHAT);
+function getOrCreateSheet(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
   if (!sh) {
-    sh = ss.insertSheet(SHEET_CHAT);
-    const headers = ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL'];
+    sh = ss.insertSheet(name);
     sh.appendRow(headers);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eef2ff');
     sh.setFrozenRows(1);
@@ -2324,12 +2327,51 @@ function doPost(e) {
     if (SECRET_KEY && String(data.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date();
+    const action = String(data.action || 'chat_send').trim();
+
+    if (action === 'chat_clear') {
+      if (OWNER_KEY && String(data.ownerKey || '') !== OWNER_KEY) return jsonOut({ ok: false, error: 'Owner key required' });
+      const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
+      const lastRow = chatSheet.getLastRow();
+      if (lastRow > 1) chatSheet.deleteRows(2, lastRow - 1);
+      return jsonOut({ ok: true, cleared: true });
+    }
+
+    if (action === 'product_add') {
+      const member = String(data.member || 'Member').replace(/\\s*\\(owner\\)$/i, '').trim();
+      const items = Array.isArray(data.items) ? data.items : [data];
+      const prodSheet = getOrCreateSheet(ss, SHEET_PRODUCTS, ['Id', 'Timestamp', 'Member', 'Store', 'Title', 'Price', 'URL', 'Image', 'Status']);
+      const lastRow = prodSheet.getLastRow();
+      const existingKeys = new Set();
+      if (lastRow > 1) {
+        const existing = prodSheet.getRange(2, 3, lastRow - 1, 5).getValues();
+        for (const r of existing) existingKeys.add(String(r[0] || '').toLowerCase() + '|' + String(r[4] || '').trim().toLowerCase());
+      }
+      let added = 0;
+      for (const it of items.slice(0, 50)) {
+        const url = String(it.url || '').trim().slice(0, 500);
+        const title = String(it.title || '').trim().slice(0, 250);
+        if (!url && !title) continue;
+        const key = member.toLowerCase() + '|' + url.toLowerCase();
+        if (url && existingKeys.has(key)) continue;
+        existingKeys.add(key);
+        const id = String(now.getTime()) + '_' + Math.random().toString(36).slice(2, 6);
+        const store = String(it.store || it.platform || 'other').trim().slice(0, 50);
+        const price = String(it.price || '').trim().slice(0, 30);
+        const img = /^https?:\\/\\//i.test(String(it.image || '')) ? String(it.image).trim().slice(0, 500) : '';
+        const status = String(it.status || 'listed').trim().slice(0, 40);
+        prodSheet.appendRow([id, now.toISOString(), member, store, title, price, url, img, status]);
+        added++;
+      }
+      return jsonOut({ ok: true, added });
+    }
+
     const member = String(data.member || 'Unknown').trim();
     const msgText = String(data.message || '').trim().slice(0, 1000);
     const prodTitle = String(data.productTitle || '').trim().slice(0, 200);
     const prodUrl = String(data.productUrl || '').trim().slice(0, 500);
     if (!msgText && !prodUrl) return jsonOut({ ok: false, error: 'Empty message' });
-    const chatSheet = getOrCreateChatSheet(ss);
+    const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
     const msgId = String(now.getTime()) + '_' + Math.random().toString(36).slice(2, 6);
     chatSheet.appendRow([msgId, now.toISOString(), member, msgText, prodTitle, prodUrl]);
     return jsonOut({ ok: true, id: msgId, ts: now.toISOString() });
@@ -2341,10 +2383,12 @@ function doPost(e) {
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
-    if (String(params.action || '').trim() === 'chat_list') {
-      if (SECRET_KEY && String(params.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
-      const chatSheet = getOrCreateChatSheet(ss);
+    const action = String(params.action || '').trim();
+    if (SECRET_KEY && String(params.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (action === 'chat_list') {
+      const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
       const lastRow = chatSheet.getLastRow();
       if (lastRow <= 1) return jsonOut({ ok: true, messages: [] });
       const limit = Math.min(Math.max(Number(params.limit || 60), 1), 150);
@@ -2360,7 +2404,37 @@ function doGet(e) {
       })).filter(m => m.id || m.message || m.productUrl);
       return jsonOut({ ok: true, messages });
     }
-    return jsonOut({ ok: true, service: 'Zhunter Arise Team Chat' });
+
+    if (action === 'product_list') {
+      const isOwner = Boolean(OWNER_KEY && String(params.ownerKey || '') === OWNER_KEY);
+      const reqMember = String(params.member || '').replace(/\\s*\\(owner\\)$/i, '').trim().toLowerCase();
+      if (!isOwner && !reqMember) return jsonOut({ ok: true, isOwner: false, products: [] });
+      const prodSheet = getOrCreateSheet(ss, SHEET_PRODUCTS, ['Id', 'Timestamp', 'Member', 'Store', 'Title', 'Price', 'URL', 'Image', 'Status']);
+      const lastRow = prodSheet.getLastRow();
+      if (lastRow <= 1) return jsonOut({ ok: true, isOwner, products: [] });
+      const limit = Math.min(Math.max(Number(params.limit || 100), 1), 300);
+      const startRow = Math.max(2, lastRow - limit + 1);
+      const values = prodSheet.getRange(startRow, 1, lastRow - startRow + 1, 9).getValues();
+      const products = [];
+      for (let i = values.length - 1; i >= 0; i--) {
+        const r = values[i];
+        const rowMember = String(r[2] || '').trim();
+        if (!isOwner && rowMember.toLowerCase() !== reqMember) continue;
+        products.push({
+          id: String(r[0] || ''),
+          ts: r[1] ? new Date(r[1]).toISOString() : '',
+          member: rowMember,
+          store: String(r[3] || 'other'),
+          title: String(r[4] || ''),
+          price: String(r[5] || ''),
+          url: String(r[6] || ''),
+          image: String(r[7] || ''),
+          status: String(r[8] || 'listed')
+        });
+      }
+      return jsonOut({ ok: true, isOwner, products });
+    }
+    return jsonOut({ ok: true, service: 'Zhunter Arise v11.0.0' });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   }
@@ -2411,13 +2485,55 @@ function doGet(e) {
     }
   }
 
+  async function syncListedProductsToSheet(rows, status = 'listed') {
+    if (!_teamSyncCfg.productSync || !_teamSyncCfg.url || !_teamSyncCfg.member) return;
+    if (!Array.isArray(rows) || !rows.length) return;
+    const toSend = [];
+    for (const r of rows) {
+      const url = String(r?.url || '').trim();
+      const title = String(r?.title || '').trim();
+      if (!url && !title) continue;
+      const key = `${status}|${url || title}`;
+      if (_syncedProdUrls.has(key)) continue;
+      _syncedProdUrls.add(key);
+      const firstHttpImg = Array.isArray(r.images) ? r.images.find(u => /^https?:\/\//i.test(u)) : '';
+      toSend.push({
+        store: r.platform || r.store || 'other',
+        title,
+        price: r.price || '',
+        url,
+        image: firstHttpImg || '',
+        status
+      });
+    }
+    if (!toSend.length) return;
+    try {
+      await fetch(_teamSyncCfg.url.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'product_add',
+          secret: _teamSyncCfg.secret || '',
+          member: _teamSyncCfg.member,
+          items: toSend.slice(0, 40)
+        })
+      });
+    } catch (_) {}
+  }
+
   async function initTeamSync() {
     await loadTeamSyncConfig();
     const memEl = document.getElementById('teamMemberName');
     const urlEl = document.getElementById('teamSyncUrl');
     const secEl = document.getElementById('teamSyncSecret');
+    const prodSyncEl = document.getElementById('teamProductSyncEnabled');
     const testBtn = document.getElementById('teamSyncTestBtn');
     const copyScriptBtn = document.getElementById('teamChatCopyScriptBtn');
+
+    if (prodSyncEl) {
+      prodSyncEl.checked = _teamSyncCfg.productSync !== false;
+      prodSyncEl.onchange = () => saveTeamSyncConfig({ productSync: prodSyncEl.checked });
+    }
 
     if (copyScriptBtn) {
       copyScriptBtn.onclick = async () => {
@@ -2431,7 +2547,7 @@ function doGet(e) {
       memEl.onchange = () => saveTeamSyncConfig({ member: memEl.value.trim() });
     }
     try {
-      chrome?.storage?.onChanged?.addListener((changes, area) => {
+      chrome?.storage?.onChanged?.addListener(async (changes, area) => {
         if (area === 'local' && changes.zhLicState?.newValue?.memberName) {
           const licName = String(changes.zhLicState.newValue.memberName).trim();
           if (licName) {
@@ -2439,8 +2555,21 @@ function doGet(e) {
             if (memEl) memEl.value = licName;
           }
         }
+        if (area === 'local' && _teamSyncCfg.productSync && typeof window.getMasterRows === 'function' && Object.keys(changes).some(k => /master|zhunter/i.test(k))) {
+          try {
+            const rows = await window.getMasterRows();
+            if (Array.isArray(rows) && rows.length) {
+              syncListedProductsToSheet(rows.slice(0, 10), 'listed');
+            }
+          } catch (_) {}
+        }
       });
     } catch (_) {}
+
+    document.getElementById('temuExportBtn')?.addEventListener('click', () => {
+      const rows = Array.isArray(window.MasterUIState?.allRows) ? window.MasterUIState.allRows : [];
+      if (rows.length) syncListedProductsToSheet(rows.slice(0, 30), 'temu_export');
+    });
     if (urlEl) {
       urlEl.value = _teamSyncCfg.url || '';
       urlEl.onchange = () => saveTeamSyncConfig({ url: urlEl.value.trim() });
@@ -2775,7 +2904,7 @@ function doGet(e) {
           await fetch(_teamSyncCfg.url.trim(), {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'chat_clear', secret: _teamSyncCfg.secret || '' })
+            body: JSON.stringify({ action: 'chat_clear', secret: _teamSyncCfg.secret || '', ownerKey: OWNER_API_KEY })
           });
           showToast('Chat cleared for everyone ✓', 'ok');
           return;
@@ -2783,6 +2912,152 @@ function doGet(e) {
       }
       showToast('New chat started ✓', 'ok');
     });
+    // ── Listed Products Browser inside Team Chat ──
+    const prodBtn = document.getElementById('teamChatProductsBtn');
+    const prodPanel = document.getElementById('teamProductsPanel');
+    const prodListEl = document.getElementById('teamProdList');
+    const prodSearchEl = document.getElementById('teamProdSearch');
+    const prodMemberSel = document.getElementById('teamProdMemberFilter');
+    const prodStoreSel = document.getElementById('teamProdStoreFilter');
+    const chatFoot = modal.querySelector('.zh-chat-foot');
+    let _loadedProducts = [];
+    let _showingProducts = false;
+
+    function renderListedProducts() {
+      if (!prodListEl) return;
+      const q = (prodSearchEl?.value || '').trim().toLowerCase();
+      const memFilter = prodMemberSel?.value || 'all';
+      const storeFilter = prodStoreSel?.value || 'all';
+
+      const filtered = _loadedProducts.filter(p => {
+        if (memFilter !== 'all' && (p.member || '').toLowerCase() !== memFilter) return false;
+        if (storeFilter !== 'all' && (p.store || '').toLowerCase() !== storeFilter) return false;
+        if (q && !(p.title || '').toLowerCase().includes(q) && !(p.store || '').toLowerCase().includes(q) && !(p.member || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      prodListEl.innerHTML = '';
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'zh-chat-empty';
+        empty.textContent = IS_TEAM_BUILD
+          ? 'Aapki koi listed product abhi tak sync nahi hui. Product hunt/export karne par yahan dikhegi!'
+          : 'Koi listed product nahi mili.';
+        prodListEl.appendChild(empty);
+        return;
+      }
+
+      for (const p of filtered) {
+        const row = document.createElement('div');
+        row.className = 'zh-prod-row';
+        if (p.image) {
+          const img = document.createElement('img');
+          img.className = 'zh-prod-thumb';
+          img.src = p.image;
+          img.alt = '';
+          row.appendChild(img);
+        }
+        const info = document.createElement('div');
+        info.className = 'zh-prod-info';
+        const title = document.createElement('div');
+        title.className = 'zh-prod-title';
+        title.textContent = p.title || p.url || 'Product';
+        const meta = document.createElement('div');
+        meta.className = 'zh-prod-meta';
+        const storeBadge = document.createElement('span');
+        storeBadge.className = 'zh-prod-badge';
+        storeBadge.textContent = p.store || 'store';
+        meta.appendChild(storeBadge);
+        if (!IS_TEAM_BUILD && p.member) {
+          const memSpan = document.createElement('span');
+          memSpan.textContent = p.member;
+          meta.appendChild(memSpan);
+        }
+        if (p.price) {
+          const priceSpan = document.createElement('span');
+          priceSpan.textContent = p.price;
+          meta.appendChild(priceSpan);
+        }
+        info.appendChild(title);
+        info.appendChild(meta);
+        row.appendChild(info);
+
+        const shareProdBtn = document.createElement('button');
+        shareProdBtn.type = 'button';
+        shareProdBtn.className = 'btn btn-primary btn-xs';
+        shareProdBtn.textContent = 'Share';
+        shareProdBtn.onclick = () => {
+          _pendingAttachment = { title: p.title || p.url, url: p.url };
+          if (attachTitleEl) attachTitleEl.textContent = '📎 ' + _pendingAttachment.title;
+          attachPreview?.classList.remove('hidden');
+          toggleProductsView(false);
+          inputEl?.focus();
+        };
+        row.appendChild(shareProdBtn);
+        prodListEl.appendChild(row);
+      }
+    }
+
+    async function fetchListedProducts() {
+      if (!prodListEl || !_teamSyncCfg.url) return;
+      prodListEl.innerHTML = '<div class="zh-chat-empty">Loading listed products…</div>';
+      try {
+        const urlObj = new URL(_teamSyncCfg.url.trim());
+        urlObj.searchParams.set('action', 'product_list');
+        urlObj.searchParams.set('member', _teamSyncCfg.member || '');
+        if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
+        if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
+
+        const resp = await fetch(urlObj.toString(), { method: 'GET' });
+        const data = await resp.json();
+        if (data && data.ok && Array.isArray(data.products)) {
+          _loadedProducts = data.products;
+          if (prodMemberSel) {
+            if (data.isOwner && !IS_TEAM_BUILD) {
+              const members = Array.from(new Set(_loadedProducts.map(x => x.member).filter(Boolean)));
+              prodMemberSel.innerHTML = '<option value="all">All members</option>';
+              members.forEach(m => {
+                const o = document.createElement('option');
+                o.value = m.toLowerCase();
+                o.textContent = m;
+                prodMemberSel.appendChild(o);
+              });
+              prodMemberSel.classList.remove('hidden');
+            } else {
+              prodMemberSel.classList.add('hidden');
+            }
+          }
+          if (prodStoreSel) {
+            const stores = Array.from(new Set(_loadedProducts.map(x => x.store).filter(Boolean)));
+            prodStoreSel.innerHTML = '<option value="all">All stores</option>';
+            stores.forEach(s => {
+              const o = document.createElement('option');
+              o.value = s.toLowerCase();
+              o.textContent = s;
+              prodStoreSel.appendChild(o);
+            });
+          }
+          renderListedProducts();
+        }
+      } catch (_) {
+        prodListEl.innerHTML = '<div class="zh-chat-empty">Could not load products.</div>';
+      }
+    }
+
+    function toggleProductsView(show) {
+      _showingProducts = show !== undefined ? show : !_showingProducts;
+      if (prodPanel) prodPanel.classList.toggle('hidden', !_showingProducts);
+      msgList.classList.toggle('hidden', _showingProducts);
+      if (chatFoot) chatFoot.classList.toggle('hidden', _showingProducts);
+      if (prodBtn) prodBtn.textContent = _showingProducts ? '💬 Chat' : '📦 Products';
+      if (_showingProducts) fetchListedProducts();
+    }
+
+    prodBtn?.addEventListener('click', () => toggleProductsView());
+    prodSearchEl?.addEventListener('input', renderListedProducts);
+    prodMemberSel?.addEventListener('change', renderListedProducts);
+    prodStoreSel?.addEventListener('change', renderListedProducts);
+
     sendBtn?.addEventListener('click', sendChatMessage);
     inputEl?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {

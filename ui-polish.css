@@ -1350,3 +1350,79 @@ body.light-mode, html.light-mode {
   letter-spacing: 0.5px;
   text-transform: uppercase;
 }
+
+
+/* ── 23. v11.0.0 Team Listed Products Picker ─────────────── */
+.zh-products-panel {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+.zh-prod-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.zh-prod-toolbar .inp {
+  flex: 1 1 140px;
+}
+.zh-prod-toolbar .sel {
+  flex: 0 1 120px;
+  height: 32px;
+}
+.zh-prod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zh-prod-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.zh-prod-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.zh-prod-info {
+  flex: 1;
+  min-width: 0;
+}
+.zh-prod-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zh-prod-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+.zh-prod-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
