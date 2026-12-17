@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.3 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.4 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.3',
-    sig: 'ZH-ARISE-BASIT-10.9.3'
+    version: '10.9.4',
+    sig: 'ZH-ARISE-BASIT-10.9.4'
   });
 
   try {
@@ -68,7 +68,7 @@
       // Restore visible signature in header subtitle & status bar if removed/edited
       const brandSub = document.getElementById('zhBrandSub') || document.querySelector('.brand-sub');
       if (brandSub && !brandSub.textContent.includes(_SIG_OWNER)) {
-        brandSub.textContent = `by ${_SIG_OWNER} · Product Hunter`;
+        brandSub.textContent = `By ${_SIG_OWNER} · Product Hunter`;
       }
 
       const footer = document.querySelector('footer.status-line');
@@ -77,14 +77,14 @@
         if (!badge) {
           badge = document.createElement('span');
           badge.id = 'zhSignatureBadge';
-          badge.style.cssText = 'font-size:10px;opacity:0.8;letter-spacing:0.4px;color:var(--accent,#06b6d4);font-weight:600;margin-left:8px;user-select:none;';
           footer.appendChild(badge);
         }
-        if (badge.textContent !== `by ${_SIG_OWNER}`) {
-          badge.textContent = `by ${_SIG_OWNER}`;
+        const expectedBadge = `Owner · ${_SIG_OWNER}`;
+        if (badge.textContent !== expectedBadge) {
+          badge.textContent = expectedBadge;
         }
-        if (badge.title !== `Zhunter Arise · Signed by ${_SIG_OWNER}`) {
-          badge.title = `Zhunter Arise · Signed by ${_SIG_OWNER}`;
+        if (badge.title !== `Zhunter Arise · Owner: ${_SIG_OWNER}`) {
+          badge.title = `Zhunter Arise · Owner: ${_SIG_OWNER}`;
         }
       }
 
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.3 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.4 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════

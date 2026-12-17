@@ -16,7 +16,7 @@
     <div class="brand-logo-wrap"><div class="brand-logo-glow"></div><img src="icon48.png" alt="" class="brand-logo-img" data-onerror="hide" /></div>
     <div class="brand-text">
       <div class="brand-name-row"><span class="brand-name">Zhunter</span><span class="brand-pro">ARISE</span></div>
-      <div class="brand-meta"><span class="brand-version" data-version>v10.9.3</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">by</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
+      <div class="brand-meta"><span class="brand-version" data-version>v10.9.4</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">By</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
     </div>
     <div class="sp"></div>
     <button id="topTemuStorePill" class="hdr-pill-btn temu-top-pill hidden" type="button" title="Open Temu Export" style="display:none !important;">
@@ -503,7 +503,7 @@
       </div>
       <div class="sec-lbl">Team Chat</div>
       <div class="card" id="teamSyncCard">
-        <div class="it">
+        <div class="it zh-owner-only" id="teamChatSetupRow" data-owner-only="1">
           <div class="l"><b>1. Setup Google Sheet</b><span>Create a sheet, paste script in Extensions → Apps Script, deploy as Web App</span></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" id="teamChatCopyScriptBtn" class="btn btn-primary btn-xs">Copy Chat Script</button>
@@ -514,28 +514,28 @@
           <div class="l"><b>Member Name</b><span>Auto-filled from your license (or set manually)</span></div>
           <input type="text" id="teamMemberName" class="inp" style="width:150px" placeholder="e.g. Ali" autocomplete="off" />
         </div>
-        <div class="it" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <div class="it zh-owner-only" id="teamChatUrlRow" data-owner-only="1" style="flex-direction:column;align-items:stretch;gap:6px;">
           <div class="l"><b>Chat Web App URL</b><span>Google Apps Script URL (https://script.google.com/macros/s/…/exec)</span></div>
           <input type="url" id="teamSyncUrl" class="inp" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
         </div>
-        <div class="it">
+        <div class="it zh-owner-only" id="teamChatSecretRow" data-owner-only="1">
           <div class="l"><b>Chat Secret Key</b><span>Optional password matching Code.gs</span></div>
           <input type="password" id="teamSyncSecret" class="inp" style="width:150px" placeholder="Optional" autocomplete="off" />
         </div>
         <div class="it">
-          <div class="l"><b id="teamSyncStatusLbl">Status: <span id="teamSyncStatus">Not configured</span></b><span>Free Google Sheets Team Chat</span></div>
+          <div class="l"><b id="teamSyncStatusLbl">Status: <span id="teamSyncStatus">Not configured</span></b><span>Team Chat</span></div>
           <button type="button" id="teamSyncTestBtn" class="btn btn-ghost btn-xs">Test Chat</button>
         </div>
       </div>
 
-      <p class="hint">Zhunter Arise <span data-version>v10.9.3</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
+      <p class="hint">Zhunter Arise <span data-version>v10.9.4</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
     </div>
   </section>
 
   </main>
 
   <!-- ═══ STATUS LINE ═══ -->
-  <footer class="status-line"><span class="dot"></span><span id="statusLineText">Local storage</span><span class="sp"></span><span id="statusLineRight"></span><span id="zhSignatureBadge" title="Zhunter Arise · Signed by Basit" style="font-size:10px;opacity:0.8;letter-spacing:0.4px;color:var(--accent,#06b6d4);font-weight:600;margin-left:8px;user-select:none;">by Basit</span></footer>
+  <footer class="status-line"><span class="dot"></span><span id="statusLineText">Local storage</span><span class="sp"></span><span id="statusLineRight"></span><span id="zhSignatureBadge" title="Zhunter Arise · Owner: Basit">Owner · Basit</span></footer>
 
   <!-- ═══ MODALS ═══ -->
   <div id="editModal" class="modal-back hidden">

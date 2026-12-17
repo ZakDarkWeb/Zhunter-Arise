@@ -1299,3 +1299,28 @@ body.light-mode, html.light-mode {
 #teamSyncCard .it {
   flex-wrap: wrap;
 }
+
+
+/* ── 21. v10.9.4 Professional Owner Badge ────────────────── */
+#zhSignatureBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  margin-left: 8px;
+  border-radius: var(--pill);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
+  font: 600 10px/1.2 var(--font);
+  letter-spacing: 0.35px;
+  user-select: none;
+  opacity: 1 !important;
+}
+#zhSignatureBadge::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
