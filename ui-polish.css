@@ -1466,3 +1466,56 @@ body.light-mode, html.light-mode {
 .zh-lic-activate {
   width: 100%;
 }
+
+/* ── 25. v11.0.2 Owner License Manager ──────────────────────────────────────── */
+.zh-owner-lic-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.zh-owner-lic-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.zh-owner-lic-list {
+  gap: 8px !important;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.zh-owner-lic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.zh-owner-lic-info {
+  min-width: 0;
+  flex: 1;
+}
+.zh-owner-lic-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.zh-owner-lic-meta {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.zh-owner-lic-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

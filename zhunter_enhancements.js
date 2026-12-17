@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 11.0.1 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 11.0.2 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '11.0.1',
-    sig: 'ZH-ARISE-BASIT-11.0.1'
+    version: '11.0.2',
+    sig: 'ZH-ARISE-BASIT-11.0.2'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v11.0.1 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v11.0.2 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -3099,6 +3099,236 @@ function doGet(e) {
     }, 30000);
   }
 
+  function initOwnerLicenseManager() {
+    if (IS_TEAM_BUILD) return;
+    const body = document.querySelector('#tab-settings .body');
+    if (!body || document.getElementById('zhOwnerLicenseCard')) return;
+
+    const lbl = document.createElement('span');
+    lbl.className = 'lbl settings-lbl zh-owner-only';
+    lbl.innerHTML = '<svg class="i i-xs" viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z"/></svg> Owner · Manage Team Licenses';
+
+    const card = document.createElement('div');
+    card.className = 'set zh-owner-only zh-owner-lic-card';
+    card.id = 'zhOwnerLicenseCard';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'it';
+    const topLeft = document.createElement('div');
+    topLeft.className = 'l';
+    const topB = document.createElement('b');
+    topB.textContent = 'Remote License Control';
+    const topSub = document.createElement('span');
+    topSub.textContent = 'Kisi bhi member ka license revoke ya expiry date kam/expire karein';
+    topLeft.append(topB, topSub);
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'btn btn-ghost btn-xs';
+    refreshBtn.textContent = 'Refresh List';
+    topRow.append(topLeft, refreshBtn);
+
+    const formRow = document.createElement('div');
+    formRow.className = 'it zh-lic-it-col';
+    const devInp = document.createElement('input');
+    devInp.type = 'text';
+    devInp.className = 'inp';
+    devInp.placeholder = 'Device ID (e.g. R35C-G3CR-WBGR-X7BH)';
+    const metaGrid = document.createElement('div');
+    metaGrid.className = 'zh-owner-lic-grid';
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.className = 'inp';
+    nameInp.placeholder = 'Member Name (optional)';
+    const dateInp = document.createElement('input');
+    dateInp.type = 'date';
+    dateInp.className = 'inp';
+    dateInp.title = 'Override Expiry Date (optional)';
+    metaGrid.append(nameInp, dateInp);
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'zh-owner-lic-btns';
+    const revokeBtn = document.createElement('button');
+    revokeBtn.type = 'button';
+    revokeBtn.className = 'btn btn-danger btn-xs';
+    revokeBtn.textContent = 'Revoke / Remove';
+    const setExpBtn = document.createElement('button');
+    setExpBtn.type = 'button';
+    setExpBtn.className = 'btn btn-ghost btn-xs';
+    setExpBtn.textContent = 'Set Expiry';
+    const restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button';
+    restoreBtn.className = 'btn btn-primary btn-xs';
+    restoreBtn.textContent = 'Activate';
+    btnRow.append(revokeBtn, setExpBtn, restoreBtn);
+    formRow.append(devInp, metaGrid, btnRow);
+
+    const listWrap = document.createElement('div');
+    listWrap.className = 'it zh-lic-it-col zh-owner-lic-list';
+    listWrap.textContent = 'Click "Refresh List" to load team devices.';
+
+    card.append(topRow, formRow, listWrap);
+
+    const licCard = document.getElementById('zhLicenseCard');
+    if (licCard && licCard.nextSibling) {
+      body.insertBefore(card, licCard.nextSibling);
+      body.insertBefore(lbl, card);
+    } else {
+      body.prepend(lbl, card);
+    }
+
+    async function sendLicenseAction(payload) {
+      const url = _teamSyncCfg.url || DEFAULT_CHAT_URL;
+      if (!url) { showToast('Team Sheet URL configured nahi hai', 'err'); return null; }
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'license_set',
+          secret: _teamSyncCfg.secret || '',
+          ownerKey: OWNER_API_KEY,
+          ...payload
+        })
+      });
+      return res.json();
+    }
+
+    function yesterdayIso() {
+      const d = new Date(Date.now() - 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+
+    async function loadLicenses() {
+      const url = _teamSyncCfg.url || DEFAULT_CHAT_URL;
+      if (!url) return;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Loading…';
+      try {
+        const u = new URL(url);
+        u.searchParams.set('action', 'license_list');
+        u.searchParams.set('ownerKey', OWNER_API_KEY);
+        if (_teamSyncCfg.secret) u.searchParams.set('secret', _teamSyncCfg.secret);
+        const res = await fetch(u.toString());
+        const data = await res.json();
+        if (!data || !data.ok) {
+          listWrap.textContent = (data && data.error) ? data.error : 'Failed to load licenses (Code.gs update karein).';
+          return;
+        }
+        const items = data.licenses || [];
+        listWrap.textContent = '';
+        if (!items.length) {
+          const empty = document.createElement('span');
+          empty.className = 'hint';
+          empty.textContent = 'Abhi tak koi member device register nahi hui.';
+          listWrap.append(empty);
+          return;
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        items.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'zh-owner-lic-row';
+
+          const info = document.createElement('div');
+          info.className = 'zh-owner-lic-info';
+          const titleLine = document.createElement('div');
+          titleLine.className = 'zh-owner-lic-name';
+          const strong = document.createElement('strong');
+          strong.textContent = item.memberName || 'Unnamed';
+          const isRevoked = item.status === 'revoked';
+          const isExpired = !isRevoked && item.overrideExpiry && item.overrideExpiry < today;
+          const badge = document.createElement('span');
+          badge.className = 'zh-lic-pill ' + (isRevoked || isExpired ? 'locked' : 'ok');
+          badge.textContent = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : 'Active');
+          titleLine.append(strong, badge);
+
+          const meta = document.createElement('div');
+          meta.className = 'zh-owner-lic-meta';
+          const expText = item.overrideExpiry ? `Override: ${item.overrideExpiry}` : (item.note || 'Code expiry');
+          meta.textContent = `${item.deviceId} · ${expText}`;
+          info.append(titleLine, meta);
+
+          const acts = document.createElement('div');
+          acts.className = 'zh-owner-lic-acts';
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = isRevoked ? 'btn btn-primary btn-xs' : 'btn btn-danger btn-xs';
+          toggleBtn.textContent = isRevoked ? 'Restore' : 'Revoke';
+          toggleBtn.addEventListener('click', async () => {
+            toggleBtn.disabled = true;
+            const r = await sendLicenseAction({
+              deviceId: item.deviceId,
+              memberName: item.memberName,
+              status: isRevoked ? 'active' : 'revoked',
+              overrideExpiry: isRevoked ? '' : item.overrideExpiry
+            });
+            if (r && r.ok) {
+              showToast(isRevoked ? `${item.deviceId} restored ✓` : `${item.deviceId} revoked ✓`, 'ok');
+              if (window.zhLicenseRefresh) window.zhLicenseRefresh();
+              loadLicenses();
+            } else {
+              toggleBtn.disabled = false;
+              showToast((r && r.error) || 'Update failed', 'err');
+            }
+          });
+
+          const expNowBtn = document.createElement('button');
+          expNowBtn.type = 'button';
+          expNowBtn.className = 'btn btn-ghost btn-xs';
+          expNowBtn.textContent = 'Expire Now';
+          expNowBtn.addEventListener('click', async () => {
+            expNowBtn.disabled = true;
+            const r = await sendLicenseAction({
+              deviceId: item.deviceId,
+              memberName: item.memberName,
+              status: 'active',
+              overrideExpiry: yesterdayIso()
+            });
+            if (r && r.ok) {
+              showToast(`${item.deviceId} expired ✓`, 'ok');
+              if (window.zhLicenseRefresh) window.zhLicenseRefresh();
+              loadLicenses();
+            } else {
+              expNowBtn.disabled = false;
+              showToast((r && r.error) || 'Update failed', 'err');
+            }
+          });
+
+          acts.append(toggleBtn, expNowBtn);
+          row.append(info, acts);
+          listWrap.append(row);
+        });
+      } catch (e) {
+        listWrap.textContent = 'Error loading licenses.';
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'Refresh List';
+      }
+    }
+
+    refreshBtn.addEventListener('click', loadLicenses);
+    revokeBtn.addEventListener('click', async () => {
+      const id = devInp.value.trim().toUpperCase();
+      if (!id) { showToast('Device ID likhein', 'err'); return; }
+      const r = await sendLicenseAction({ deviceId: id, memberName: nameInp.value.trim(), status: 'revoked', overrideExpiry: '' });
+      if (r && r.ok) { showToast(`${id} revoked ✓`, 'ok'); loadLicenses(); }
+      else showToast((r && r.error) || 'Failed', 'err');
+    });
+    setExpBtn.addEventListener('click', async () => {
+      const id = devInp.value.trim().toUpperCase();
+      const dt = dateInp.value.trim();
+      if (!id || !dt) { showToast('Device ID aur Date dono select karein', 'err'); return; }
+      const r = await sendLicenseAction({ deviceId: id, memberName: nameInp.value.trim(), status: 'active', overrideExpiry: dt });
+      if (r && r.ok) { showToast(`${id} expiry set to ${dt} ✓`, 'ok'); loadLicenses(); }
+      else showToast((r && r.error) || 'Failed', 'err');
+    });
+    restoreBtn.addEventListener('click', async () => {
+      const id = devInp.value.trim().toUpperCase();
+      if (!id) { showToast('Device ID likhein', 'err'); return; }
+      const r = await sendLicenseAction({ deviceId: id, memberName: nameInp.value.trim(), status: 'active', overrideExpiry: '' });
+      if (r && r.ok) { showToast(`${id} activated ✓`, 'ok'); loadLicenses(); }
+      else showToast((r && r.error) || 'Failed', 'err');
+    });
+  }
+
   function initAll() {
     ensureDefaultLightTheme();
     enforceSignatureIntegrity();
@@ -3114,6 +3344,7 @@ function doGet(e) {
     initLifecycleFlush();
     initTeamSync();
     initTeamChat();
+    initOwnerLicenseManager();
 
     const themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {

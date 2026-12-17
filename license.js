@@ -33,6 +33,8 @@
   const K_DEVICE = 'zhLicDevice';
   const K_CODE = 'zhLicCode';
   const K_SEEN = 'zhLicLastSeen';
+  const K_REMOTE = 'zhLicRemote';
+  const DEFAULT_REMOTE_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
   const DAY_MS = 86400000;
 
   // ── Small helpers ───────────────────────────────────────────
@@ -152,26 +154,104 @@
     return { ok: true, expiryDay, memberName };
   }
 
+  function parseIsoDay(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim());
+    if (!m) return 0;
+    const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return isNaN(ms) ? 0 : Math.floor(ms / DAY_MS);
+  }
+
+  function applyRemotePolicy(localRes, remote) {
+    if (!localRes || !localRes.ok || !remote) return localRes;
+    if (String(remote.status || '').toLowerCase() === 'revoked') {
+      return {
+        ok: false,
+        reason: 'Aapka license Owner (Basit) ne remove/revoke kar diya hai.',
+        expiryDay: localRes.expiryDay || 0,
+        revoked: true
+      };
+    }
+    const ovDay = parseIsoDay(remote.overrideExpiry);
+    if (ovDay > 0) {
+      if (Date.now() >= (ovDay + 1) * DAY_MS) {
+        return {
+          ok: false,
+          reason: `Aapka license ${fmtDate(ovDay)} ko expire ho chuka hai.`,
+          expiryDay: ovDay,
+          expired: true
+        };
+      }
+      const effDay = (!localRes.expiryDay || ovDay < localRes.expiryDay) ? ovDay : localRes.expiryDay;
+      return { ...localRes, expiryDay: effDay };
+    }
+    return localRes;
+  }
+
+  let _remoteInFlight = null;
+  async function fetchRemotePolicy(deviceId, memberName, expiryDay) {
+    if (_remoteInFlight) return _remoteInFlight;
+    _remoteInFlight = (async () => {
+      try {
+        const cfg = await storageGet('local', ['zhTeamChatCfg']);
+        const base = (cfg.zhTeamChatCfg && cfg.zhTeamChatCfg.url) || DEFAULT_REMOTE_URL;
+        if (!base) return null;
+        const u = new URL(base);
+        u.searchParams.set('action', 'license_check');
+        u.searchParams.set('deviceId', deviceId);
+        if (memberName) u.searchParams.set('member', memberName);
+        u.searchParams.set('register', '1');
+        u.searchParams.set('codeExpiry', expiryDay ? fmtDate(expiryDay) : 'Lifetime');
+        if (cfg.zhTeamChatCfg && cfg.zhTeamChatCfg.secret) u.searchParams.set('secret', cfg.zhTeamChatCfg.secret);
+
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5000);
+        const res = await fetch(u.toString(), { method: 'GET', signal: ctrl.signal });
+        clearTimeout(tid);
+        const data = await res.json();
+        if (!data || !data.ok) return null;
+        const rec = {
+          deviceId,
+          status: data.status || 'active',
+          overrideExpiry: data.overrideExpiry || '',
+          ts: Date.now()
+        };
+        await storageSet('local', { [K_REMOTE]: rec });
+        return rec;
+      } catch (_) {
+        return null;
+      } finally {
+        _remoteInFlight = null;
+      }
+    })();
+    return _remoteInFlight;
+  }
+
   // ── State ───────────────────────────────────────────────────
   const state = { checked: false, active: false, expiryDay: 0, memberName: '', reason: '', deviceId: '', deviceBytes: null };
   let _readyResolve;
   const ready = new Promise(r => { _readyResolve = r; });
+
+  function applyStateFromResult(r) {
+    state.active = r.ok;
+    state.expiryDay = r.expiryDay || 0;
+    state.memberName = r.ok ? (r.memberName || '') : '';
+    state.reason = r.ok ? '' : r.reason;
+  }
 
   async function refresh() {
     if (!state.deviceBytes) {
       state.deviceBytes = await getDeviceBytes();
       state.deviceId = formatDeviceId(state.deviceBytes);
     }
-    const local = await storageGet('local', [K_CODE, K_SEEN]);
+    const local = await storageGet('local', [K_CODE, K_SEEN, K_REMOTE]);
     let code = local[K_CODE];
     if (!code) code = (await storageGet('sync', [K_CODE]))[K_CODE];
 
+    let baseResult = null;
     if (code) {
-      const r = await verifyCode(code, state.deviceBytes);
-      state.active = r.ok;
-      state.expiryDay = r.expiryDay || 0;
-      state.memberName = r.ok ? (r.memberName || '') : '';
-      state.reason = r.ok ? '' : r.reason;
+      baseResult = await verifyCode(code, state.deviceBytes);
+      const cachedRemote = local[K_REMOTE] && local[K_REMOTE].deviceId === state.deviceId ? local[K_REMOTE] : null;
+      applyStateFromResult(applyRemotePolicy(baseResult, cachedRemote));
     } else {
       state.active = false; state.expiryDay = 0; state.memberName = ''; state.reason = '';
     }
@@ -185,12 +265,41 @@
     _readyResolve();
     applyLockUi();
     renderSettingsCard();
+
+    // Non-blocking remote check for revocation / expiry override
+    if (baseResult && baseResult.ok) {
+      fetchRemotePolicy(state.deviceId, baseResult.memberName, baseResult.expiryDay).then(async (remote) => {
+        if (!remote) return;
+        const nextRes = applyRemotePolicy(baseResult, remote);
+        const prevActive = state.active;
+        const prevExp = state.expiryDay;
+        const prevReason = state.reason;
+        applyStateFromResult(nextRes);
+        if (state.active !== prevActive || state.expiryDay !== prevExp || state.reason !== prevReason) {
+          await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName } });
+          applyLockUi();
+          renderSettingsCard();
+          if (!state.active) {
+            const modal = document.getElementById('temuModal');
+            if (modal && !modal.classList.contains('hidden')) {
+              modal.classList.add('hidden');
+              openDialog();
+            }
+          }
+        }
+      });
+    }
     return state.active;
   }
 
   async function activate(code) {
-    const r = await verifyCode(code, state.deviceBytes);
+    let r = await verifyCode(code, state.deviceBytes);
     if (!r.ok) return r;
+    const remote = await fetchRemotePolicy(state.deviceId, r.memberName, r.expiryDay);
+    if (remote) {
+      r = applyRemotePolicy(r, remote);
+      if (!r.ok) return r;
+    }
     const clean = String(code).replace(/\s+/g, '');
     await storageSet('local', { [K_CODE]: clean });
     await storageSet('sync', { [K_CODE]: clean });
@@ -397,11 +506,12 @@
 
   // ── Init ────────────────────────────────────────────────────
   function init() {
+    window.zhLicenseRefresh = refresh;
     guardTemuModal();
     refresh();
-    // Re-check on focus and every 10 minutes (expiry while the panel stays open).
+    // Re-check on focus and every 5 minutes (expiry/revocation while the panel stays open).
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-    setInterval(refresh, 10 * 60 * 1000);
+    setInterval(refresh, 5 * 60 * 1000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
