@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 10.9.0 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 10.9.1 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '10.9.0',
-    sig: 'ZH-ARISE-BASIT-10.9.0'
+    version: '10.9.1',
+    sig: 'ZH-ARISE-BASIT-10.9.1'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v10.9.0 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v10.9.1 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -739,21 +739,6 @@
         console.warn('[ZHunter] IndexedDB sync warning:', e);
       }
     }
-
-    // 7. Notify Manager Google Sheet if Team Sync is enabled
-    try {
-      const syncedProd = getProductById(productId) || product || {};
-      sendTeamSyncEvent({
-        action: 'product_edit',
-        sheet: 'Library / Review Studio',
-        platform: syncedProd.platform || '',
-        title: updates.title !== undefined ? updates.title : (syncedProd.title || ''),
-        url: targetUrl,
-        price: updates.price !== undefined ? updates.price : (syncedProd.price || ''),
-        imageCount: Array.isArray(updates.images) ? updates.images.length : (Array.isArray(syncedProd.images) ? syncedProd.images.length : 0),
-        images: Array.isArray(updates.images) ? updates.images : (Array.isArray(syncedProd.images) ? syncedProd.images : [])
-      });
-    } catch (_) {}
 
     return true;
   }
@@ -2307,16 +2292,10 @@
   })();
 
   // ══════════════════════════════════════════════════════════════
-  // 12. FREE GOOGLE SHEETS TEAM SYNC (MANAGER ACTIVITY TRACKING)
+  // 12. TEAM CHAT CONFIG (GOOGLE SHEETS CHAT ONLY)
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
-  let _teamSyncCfg = { enabled: false, member: '', url: '', secret: '' };
-  let _lastSyncedIds = new Set();
-
-  function getActiveTabLabel() {
-    const activeTab = document.querySelector('.tab-btn.active');
-    return activeTab ? activeTab.textContent.trim() : 'SidePanel';
-  }
+  let _teamSyncCfg = { member: '', url: '', secret: '' };
 
   async function loadTeamSyncConfig() {
     try {
@@ -2345,61 +2324,22 @@
     if (!_teamSyncCfg.url) {
       statusEl.textContent = 'Not configured';
       statusEl.style.color = 'var(--ink-3)';
-    } else if (!_teamSyncCfg.enabled) {
-      statusEl.textContent = 'Paused (Disabled)';
-      statusEl.style.color = 'var(--warn)';
     } else if (!_teamSyncCfg.member) {
       statusEl.textContent = 'Enter Member Name';
       statusEl.style.color = 'var(--warn)';
     } else {
-      statusEl.textContent = `Connected as ${_teamSyncCfg.member} ✓`;
+      statusEl.textContent = `Ready as ${_teamSyncCfg.member} ✓`;
       statusEl.style.color = 'var(--ok)';
-    }
-  }
-
-  async function sendTeamSyncEvent(eventData = {}, { force = false } = {}) {
-    if (!force && (!_teamSyncCfg.enabled || !_teamSyncCfg.url || !_teamSyncCfg.member)) return false;
-    if (!_teamSyncCfg.url || !/^https:\/\/script\.google\.com\//i.test(_teamSyncCfg.url.trim())) return false;
-
-    const payload = {
-      secret: _teamSyncCfg.secret || '',
-      member: _teamSyncCfg.member || 'Member',
-      action: eventData.action || 'activity',
-      sheet: eventData.sheet || getActiveTabLabel(),
-      platform: eventData.platform || '-',
-      title: eventData.title || '-',
-      url: eventData.url || '',
-      price: eventData.price || '',
-      imageCount: eventData.imageCount || 0,
-      images: Array.isArray(eventData.images) ? eventData.images.filter(u => /^https?:\/\//i.test(u)).slice(0, 10) : [],
-      status: eventData.status || 'ok'
-    };
-
-    try {
-      const resp = await fetch(_teamSyncCfg.url.trim(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      return resp.ok;
-    } catch (err) {
-      console.warn('[ZHunter TeamSync] Send warning:', err);
-      return false;
     }
   }
 
   async function initTeamSync() {
     await loadTeamSyncConfig();
-    const enEl = document.getElementById('teamSyncEnabled');
     const memEl = document.getElementById('teamMemberName');
     const urlEl = document.getElementById('teamSyncUrl');
     const secEl = document.getElementById('teamSyncSecret');
     const testBtn = document.getElementById('teamSyncTestBtn');
 
-    if (enEl) {
-      enEl.checked = !!_teamSyncCfg.enabled;
-      enEl.onchange = () => saveTeamSyncConfig({ enabled: enEl.checked });
-    }
     if (memEl) {
       memEl.value = _teamSyncCfg.member || '';
       memEl.onchange = () => saveTeamSyncConfig({ member: memEl.value.trim() });
@@ -2417,78 +2357,34 @@
     if (testBtn) {
       testBtn.onclick = async () => {
         const url = (urlEl?.value || '').trim();
-        const member = (memEl?.value || '').trim() || 'Test Member';
+        const member = (memEl?.value || '').trim();
         if (!/^https:\/\/script\.google\.com\//i.test(url)) {
           showToast('Valid Google Apps Script Web App URL paste karein!', 'warn');
           return;
         }
         await saveTeamSyncConfig({
-          enabled: enEl ? enEl.checked : true,
-          member,
+          member: member || _teamSyncCfg.member,
           url,
           secret: secEl?.value || ''
         });
         testBtn.disabled = true;
-        testBtn.textContent = 'Sending…';
-        const ok = await sendTeamSyncEvent({
-          action: 'test_sync',
-          sheet: 'Settings',
-          title: 'Test connection from Zhunter Arise v10.8.0'
-        }, { force: true });
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test Sync';
-        showToast(ok ? 'Team Sync connected! Check your Google Sheet ✓' : 'Sync failed — check Web App URL & permissions', ok ? 'ok' : 'err');
+        testBtn.textContent = 'Checking…';
+        try {
+          const urlObj = new URL(url);
+          urlObj.searchParams.set('action', 'chat_list');
+          urlObj.searchParams.set('limit', '1');
+          if (secEl?.value) urlObj.searchParams.set('secret', secEl.value);
+          const resp = await fetch(urlObj.toString(), { method: 'GET' });
+          const data = await resp.json();
+          showToast(data && data.ok ? 'Team Chat connected! ✓' : 'Connection failed — check secret/permissions', (data && data.ok) ? 'ok' : 'err');
+        } catch (_) {
+          showToast('Connection failed — check Web App URL & permissions', 'err');
+        } finally {
+          testBtn.disabled = false;
+          testBtn.textContent = 'Test Chat';
+        }
       };
     }
-
-    document.getElementById('temuExportBtn')?.addEventListener('click', () => {
-      const count = Array.isArray(window.MasterUIState?.allRows) ? window.MasterUIState.allRows.length : 0;
-      sendTeamSyncEvent({ action: 'temu_export', sheet: 'Temu Export', title: `Exported / Uploaded (${count} library items)` });
-    });
-    document.getElementById('bulkHuntBtn')?.addEventListener('click', () => {
-      sendTeamSyncEvent({ action: 'bulk_hunt_start', sheet: 'Bulk Hunt', title: 'Started Bulk Hunt on open tabs' });
-    });
-    document.getElementById('queueHuntBtn')?.addEventListener('click', () => {
-      sendTeamSyncEvent({ action: 'queue_hunt_start', sheet: 'Bulk Queue', title: 'Started Queue Hunt' });
-    });
-
-    if (typeof window.getMasterRows === 'function') {
-      try {
-        const initRows = await window.getMasterRows();
-        if (Array.isArray(initRows)) initRows.forEach(r => r?.id && _lastSyncedIds.add(String(r.id)));
-      } catch (_) {}
-    }
-    try {
-      chrome?.storage?.onChanged?.addListener(async (changes, area) => {
-        if (area !== 'local' || !_teamSyncCfg.enabled || !_teamSyncCfg.url || !_teamSyncCfg.member) return;
-        if (typeof window.getMasterRows === 'function' && (changes.zhunter_master_v1 || changes.zhunter_v1 || Object.keys(changes).some(k => /master|zhunter/i.test(k)))) {
-          const rows = await window.getMasterRows();
-          if (Array.isArray(rows)) {
-            for (const r of rows.slice(0, 10)) {
-              if (r?.id && !_lastSyncedIds.has(String(r.id))) {
-                _lastSyncedIds.add(String(r.id));
-                sendTeamSyncEvent({
-                  action: 'hunt_save',
-                  sheet: 'Library',
-                  platform: r.platform || '',
-                  title: r.title || '',
-                  url: r.url || '',
-                  price: r.price || '',
-                  imageCount: Array.isArray(r.images) ? r.images.length : 0,
-                  images: Array.isArray(r.images) ? r.images : []
-                });
-              }
-            }
-          }
-        }
-      });
-    } catch (_) {}
-
-    setInterval(() => {
-      if (_teamSyncCfg.enabled && _teamSyncCfg.url && _teamSyncCfg.member && document.visibilityState === 'visible') {
-        sendTeamSyncEvent({ action: 'heartbeat', sheet: getActiveTabLabel(), title: 'Active in ' + getActiveTabLabel() });
-      }
-    }, 300000);
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -2757,12 +2653,12 @@
       attachPreview?.classList.add('hidden');
     });
 
-    // Background unread check every 30s when Team Sync URL is configured
+    // Background unread check every 30s when Chat URL is configured
     setTimeout(() => {
-      if (_teamSyncCfg.url && _teamSyncCfg.enabled) fetchChatMessages({ silent: true });
+      if (_teamSyncCfg.url) fetchChatMessages({ silent: true });
     }, 2500);
     setInterval(() => {
-      if (!isModalOpen() && _teamSyncCfg.url && _teamSyncCfg.enabled && document.visibilityState === 'visible') {
+      if (!isModalOpen() && _teamSyncCfg.url && document.visibilityState === 'visible') {
         fetchChatMessages({ silent: true });
       }
     }, 30000);

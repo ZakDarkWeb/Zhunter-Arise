@@ -16,7 +16,7 @@
     <div class="brand-logo-wrap"><div class="brand-logo-glow"></div><img src="icon48.png" alt="" class="brand-logo-img" data-onerror="hide" /></div>
     <div class="brand-text">
       <div class="brand-name-row"><span class="brand-name">Zhunter</span><span class="brand-pro">ARISE</span></div>
-      <div class="brand-meta"><span class="brand-version" data-version>v10.9.0</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">by</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
+      <div class="brand-meta"><span class="brand-version" data-version>v10.9.1</span><span class="brand-sub" id="zhBrandSub"><span class="brand-by">by</span> <span class="brand-author">Basit</span> <span class="brand-dot">·</span> <span class="brand-role">Product Hunter</span></span></div>
     </div>
     <div class="sp"></div>
     <button id="topTemuStorePill" class="hdr-pill-btn temu-top-pill hidden" type="button" title="Open Temu Export" style="display:none !important;">
@@ -501,31 +501,27 @@
           </select>
         </div>
       </div>
-      <div class="sec-lbl">Team Sync (Manager Google Sheet)</div>
+      <div class="sec-lbl">Team Chat</div>
       <div class="card" id="teamSyncCard">
         <div class="it">
-          <div class="l"><b>Enable Team Sync</b><span>Send live hunt, edit &amp; Temu export logs to Manager Sheet</span></div>
-          <label class="sw"><input type="checkbox" id="teamSyncEnabled"><i></i></label>
-        </div>
-        <div class="it">
-          <div class="l"><b>Member Name</b><span>Your name shown in manager sheet</span></div>
+          <div class="l"><b>Member Name</b><span>Your display name in Team Chat</span></div>
           <input type="text" id="teamMemberName" class="inp" style="width:150px" placeholder="e.g. Ali" autocomplete="off" />
         </div>
         <div class="it" style="flex-direction:column;align-items:stretch;gap:6px;">
-          <div class="l"><b>Google Apps Script Web App URL</b><span>Paste deployed script URL (https://script.google.com/macros/s/…/exec)</span></div>
+          <div class="l"><b>Chat Web App URL</b><span>Google Apps Script URL (https://script.google.com/macros/s/…/exec)</span></div>
           <input type="url" id="teamSyncUrl" class="inp" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
         </div>
         <div class="it">
-          <div class="l"><b>Team Secret Key</b><span>Optional password matching Code.gs</span></div>
+          <div class="l"><b>Chat Secret Key</b><span>Optional password matching Code.gs</span></div>
           <input type="password" id="teamSyncSecret" class="inp" style="width:150px" placeholder="Optional" autocomplete="off" />
         </div>
         <div class="it">
-          <div class="l"><b id="teamSyncStatusLbl">Status: <span id="teamSyncStatus">Not configured</span></b><span>Transparently syncs activity metadata</span></div>
-          <button type="button" id="teamSyncTestBtn" class="btn btn-ghost btn-xs">Test Sync</button>
+          <div class="l"><b id="teamSyncStatusLbl">Status: <span id="teamSyncStatus">Not configured</span></b><span>Free Google Sheets Team Chat</span></div>
+          <button type="button" id="teamSyncTestBtn" class="btn btn-ghost btn-xs">Test Chat</button>
         </div>
       </div>
 
-      <p class="hint">Zhunter Arise <span data-version>v10.9.0</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
+      <p class="hint">Zhunter Arise <span data-version>v10.9.1</span> · Crafted by <strong>Basit</strong> · Everything stays on this computer.</p>
     </div>
   </section>
 
