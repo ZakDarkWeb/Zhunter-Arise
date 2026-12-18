@@ -2508,7 +2508,16 @@
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
   const IS_TEAM_BUILD = false;
-  const OWNER_API_KEY = 'BASIT-OWNER-2026';
+  const OWNER_API_KEY = IS_TEAM_BUILD ? '' : readOwnerKey();
+
+  function readOwnerKey() {
+    try {
+      const request = new XMLHttpRequest();
+      request.open('GET', chrome.runtime.getURL('owner-settings.local.json'), false);
+      request.send();
+      return request.status === 200 ? String(JSON.parse(request.responseText).apiKey || '') : '';
+    } catch (_) { return ''; }
+  }
   const DEFAULT_CHAT_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
   let _teamSyncCfg = { member: IS_TEAM_BUILD ? '' : `${_SIG_OWNER} (Owner)`, url: DEFAULT_CHAT_URL, secret: '', productSync: true };
 
@@ -2526,7 +2535,7 @@
   }
   let _syncedProdUrls = new Set();
   const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional shared secret
-const OWNER_KEY = 'BASIT-OWNER-2026'; // Owner-only access key
+const OWNER_KEY = PropertiesService.getScriptProperties().getProperty('ZH_OWNER_API_KEY');
 const SHEET_CHAT = 'Team_Chat';
 const SHEET_PRODUCTS = 'Listed_Products';
 
@@ -2555,7 +2564,7 @@ function doPost(e) {
     const action = String(data.action || 'chat_send').trim();
 
     if (action === 'chat_clear') {
-      if (OWNER_KEY && String(data.ownerKey || '') !== OWNER_KEY) return jsonOut({ ok: false, error: 'Owner key required' });
+      if (!OWNER_KEY || String(data.ownerKey || '') !== OWNER_KEY) return jsonOut({ ok: false, error: 'Owner key required' });
       const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
       const lastRow = chatSheet.getLastRow();
       if (lastRow > 1) chatSheet.deleteRows(2, lastRow - 1);

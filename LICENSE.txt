@@ -1,0 +1,23 @@
+ZHUNTER ARISE — PROPRIETARY SOFTWARE LICENSE
+Copyright (c) 2026 Basit. All rights reserved.
+
+This software ("Zhunter Arise", the Chrome extension and all of its files) is the
+private property of Basit. It is shared only for personal use by people the owner
+has given a copy to.
+
+YOU MAY:
+  - Install and use this extension in your own Chrome browser.
+
+YOU MAY NOT, without the owner's written permission:
+  - Copy, re-publish, sell, rent or redistribute this software or any part of it.
+  - Modify, adapt, translate or create derivative works from it.
+  - Reverse-engineer, de-obfuscate, decompile or extract its source code.
+  - Upload it to the Chrome Web Store or any other store, site or repository.
+  - Remove or alter the owner name, signature or watermark ("Basit").
+
+This software is provided "AS IS", without warranty of any kind. The owner is not
+liable for any damage arising from its use.
+
+To request permission for anything above, contact the owner (Basit).
+
+Owner signature: ZH-ARISE-BASIT

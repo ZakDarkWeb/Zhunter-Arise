@@ -16,3 +16,5 @@ node_modules/
 *.bak
 *.bak2
 tmp/
+
+owner-settings.local.json
