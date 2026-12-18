@@ -1,5 +1,5 @@
 /**
- * Zhunter Arise - Version 11.0.4 Enhancements & Temu Workflow Engine
+ * Zhunter Arise - Version 11.0.5 Enhancements & Temu Workflow Engine
  * 
  * Features & Fixes:
  * 1. Cleanly hide Temu export buttons from top header and bulk view.
@@ -23,8 +23,8 @@
   const _SIG_PAYLOAD = Object.freeze({
     owner: _SIG_OWNER,
     app: 'Zhunter Arise',
-    version: '11.0.4',
-    sig: 'ZH-ARISE-BASIT-11.0.4'
+    version: '11.0.5',
+    sig: 'ZH-ARISE-BASIT-11.0.5'
   });
 
   try {
@@ -105,7 +105,7 @@
   }
 
   try {
-    console.info(`%c⚡ Zhunter Arise v11.0.4 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
+    console.info(`%c⚡ Zhunter Arise v11.0.5 — Signed by ${_SIG_OWNER}`, 'color:#06b6d4;font-weight:bold;');
   } catch (_) {}
 
   // ══════════════════════════════════════════════════════════════
@@ -817,8 +817,25 @@
     const reviewList = document.getElementById('temuReviewList');
     if (!reviewList) return;
 
-    // ── 1. Track card open/closed state on header click ──────────
+    // ── 1. Track card open/closed state on header click & product delete ──
     reviewList.addEventListener('click', (e) => {
+      // If user clicks delete-product button, snapshot all other open cards before sidepanel re-renders
+      const delProdBtn = e.target.closest('.temu-rv-del-btn');
+      if (delProdBtn) {
+        const delCard = delProdBtn.closest('.temu-rv-card');
+        document.querySelectorAll('#temuReviewList .temu-rv-card').forEach(c => {
+          if (c === delCard) {
+            if (c.dataset.id) TemuOpenCards.delete(c.dataset.id);
+            return;
+          }
+          const exp = c.querySelector('.temu-rv-expanded');
+          if (exp && !exp.classList.contains('hidden') && c.dataset.id) {
+            TemuOpenCards.add(c.dataset.id);
+          }
+        });
+        return;
+      }
+
       const row = e.target.closest('.temu-rv-collapsed-row');
       if (!row) return;
 
@@ -845,7 +862,7 @@
           TemuOpenCards.delete(productId);
         }
       }, 10);
-    });
+    }, true);
 
     // ── 2. Helper to restore open state for all open cards ───────
     function restoreOpenCards() {
@@ -861,7 +878,26 @@
       });
     }
 
-    // ── 3. Intercept window.temuRenderReview to preserve expansion
+    // ── 3. Intercept window.temuRenderReview + observe #temuReviewList mutations ──
+    let _enhancingReview = false;
+    function syncReviewCards() {
+      if (_enhancingReview) return;
+      _enhancingReview = true;
+      try {
+        restoreOpenCards();
+        enhanceAllReviewCards();
+      } finally {
+        _enhancingReview = false;
+      }
+    }
+
+    const reviewObserver = new MutationObserver((mutations) => {
+      if (_enhancingReview) return;
+      const hasCardChange = mutations.some(m => m.type === 'childList' && (m.addedNodes.length || m.removedNodes.length));
+      if (hasCardChange) syncReviewCards();
+    });
+    reviewObserver.observe(reviewList, { childList: true });
+
     if (typeof window.temuRenderReview === 'function') {
       const origRenderReview = window.temuRenderReview;
       window.temuRenderReview = async function (...args) {
@@ -873,9 +909,7 @@
         });
 
         const res = await origRenderReview.apply(this, args);
-
-        restoreOpenCards();
-        enhanceAllReviewCards();
+        syncReviewCards();
         return res;
       };
     }
@@ -949,6 +983,135 @@
 
         snippet.parentNode.insertBefore(quickCopy, snippet.nextSibling);
       });
+
+      // D) Inject "+ Paste New Image" & "+ Add from PC" bar in each product's image section
+      document.querySelectorAll('#temuReviewList .temu-rv-card').forEach(card => {
+        const gallery = card.querySelector('.temu-rv-gallery');
+        if (!gallery || card.querySelector('.temu-rv-add-img-bar')) return;
+        const bar = document.createElement('div');
+        bar.className = 'temu-rv-add-img-bar';
+
+        const pasteNewBtn = document.createElement('button');
+        pasteNewBtn.type = 'button';
+        pasteNewBtn.className = 'btn btn-xs temu-rv-add-paste-btn';
+        pasteNewBtn.dataset.action = 'add_paste_img';
+        pasteNewBtn.title = 'Paste new image from clipboard or URL';
+        pasteNewBtn.textContent = '📋 Paste New Image';
+
+        const devNewBtn = document.createElement('button');
+        devNewBtn.type = 'button';
+        devNewBtn.className = 'btn btn-xs temu-rv-add-device-btn';
+        devNewBtn.dataset.action = 'add_device_img';
+        devNewBtn.title = 'Add new image(s) from PC';
+        devNewBtn.textContent = '📁 Add from PC';
+
+        bar.append(pasteNewBtn, devNewBtn);
+        gallery.parentNode.insertBefore(bar, gallery);
+      });
+    }
+
+    function buildReviewGalleryItem(dataUrl, idx) {
+      const item = document.createElement('div');
+      item.className = 'temu-rv-img-item';
+      item.dataset.iidx = String(idx);
+
+      const thumb = document.createElement('img');
+      thumb.className = 'temu-rv-img-thumb' + (idx === 0 ? ' main-img' : '');
+      thumb.src = dataUrl;
+      thumb.alt = `img ${idx + 1}`;
+      thumb.loading = 'lazy';
+
+      const actions = document.createElement('div');
+      actions.className = 'temu-rv-img-actions';
+
+      if (idx === 0) {
+        const mainLbl = document.createElement('span');
+        mainLbl.className = 'temu-rv-img-main-lbl';
+        mainLbl.textContent = 'Main';
+        actions.appendChild(mainLbl);
+      } else {
+        const mainBtn = document.createElement('button');
+        mainBtn.type = 'button';
+        mainBtn.className = 'temu-rv-img-btn';
+        mainBtn.dataset.action = 'main';
+        mainBtn.dataset.iidx = String(idx);
+        mainBtn.title = 'Set as main image';
+        mainBtn.textContent = 'Main';
+        actions.appendChild(mainBtn);
+      }
+
+      const pasteBtn = document.createElement('button');
+      pasteBtn.type = 'button';
+      pasteBtn.className = 'temu-rv-img-btn';
+      pasteBtn.dataset.action = 'paste_img';
+      pasteBtn.dataset.iidx = String(idx);
+      pasteBtn.title = 'Paste image';
+      pasteBtn.textContent = '📋';
+
+      const devBtn = document.createElement('button');
+      devBtn.type = 'button';
+      devBtn.className = 'temu-rv-img-btn temu-device-replace-btn';
+      devBtn.dataset.action = 'device_replace';
+      devBtn.dataset.iidx = String(idx);
+      devBtn.title = 'Replace with image from PC';
+      devBtn.textContent = '📁';
+      devBtn.style.color = 'var(--accent, #6366f1)';
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'temu-rv-img-btn btn-danger';
+      delBtn.dataset.action = 'del';
+      delBtn.dataset.iidx = String(idx);
+      delBtn.title = 'Delete image';
+      delBtn.textContent = '✕';
+
+      actions.append(pasteBtn, devBtn, delBtn);
+      item.append(thumb, actions);
+      return { item, thumb };
+    }
+
+    async function appendImagesToReviewCard(card, rawUrls) {
+      const { product, productId } = await resolveReviewProduct(card);
+      if (!product) {
+        showToast('Product data not found', 'warn');
+        return 0;
+      }
+      if (!Array.isArray(product.images)) product.images = [];
+      const gallery = card.querySelector('.temu-rv-gallery');
+      let added = 0;
+
+      for (const raw of rawUrls) {
+        if (!raw) continue;
+        let dataUrl = raw;
+        if (typeof raw === 'string' && raw.startsWith('data:image/')) {
+          dataUrl = await compressImage(raw, 1200, 0.85);
+        }
+        const newIdx = product.images.length;
+        product.images.push(dataUrl);
+        let imgItem = null, thumbImg = null;
+        if (gallery) {
+          const built = buildReviewGalleryItem(dataUrl, newIdx);
+          imgItem = built.item;
+          thumbImg = built.thumb;
+          gallery.appendChild(imgItem);
+        }
+        if (newIdx === 0) {
+          const cardThumb = card.querySelector('.temu-rv-thumb');
+          if (cardThumb) cardThumb.src = dataUrl;
+        }
+        if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+          runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
+        }
+        added++;
+      }
+
+      if (added > 0) {
+        const imgCountSpan = card.querySelector('.temu-rv-imgs-lbl, .temu-rv-imgs-section span');
+        if (imgCountSpan) imgCountSpan.textContent = `Images (${product.images.length})`;
+        await syncProductEverywhere(productId, { images: product.images, url: product.url });
+        if (productId) TemuOpenCards.add(productId);
+      }
+      return added;
     }
 
     // ── 5. CAPTURING CLICK HANDLER: In-Place Delete, Paste, Device, Main, Copy Title ──
@@ -1194,6 +1357,55 @@
 
         // Background upload
         runBackgroundPublicUpload(dataUrl, { product, productId, card, imgItem, thumbImg });
+        return;
+      }
+
+      // ──────────────────────────────────────────────────────────
+      // C2) ADD NEW IMAGE (PASTE FROM CLIPBOARD / URL, OR FROM PC)
+      // ──────────────────────────────────────────────────────────
+      const addPasteBtn = e.target.closest('button[data-action="add_paste_img"]');
+      if (addPasteBtn && addPasteBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const card = addPasteBtn.closest('.temu-rv-card');
+        if (!card) return;
+        const origText = addPasteBtn.textContent;
+        addPasteBtn.textContent = '⏳ Pasting…';
+        addPasteBtn.disabled = true;
+        try {
+          let raw = await readImageFromClipboard();
+          if (!raw) {
+            const pastedInput = window.prompt('Clipboard me direct image nahi mili. Image ka URL (Link) paste karein ya Cancel karke PC se select karein:');
+            if (pastedInput && pastedInput.trim()) raw = pastedInput.trim();
+            else {
+              const chosen = await pickImagesFromDevice(true);
+              if (chosen && chosen.length) {
+                const count = await appendImagesToReviewCard(card, chosen);
+                if (count) showToast(`${count} new image(s) added ✓`, 'ok');
+                return;
+              }
+            }
+          }
+          if (!raw) { showToast('Koi image select nahi ki gayi.', 'warn'); return; }
+          const count = await appendImagesToReviewCard(card, [raw]);
+          if (count) showToast('New image pasted! ✅', 'ok');
+        } finally {
+          addPasteBtn.textContent = origText;
+          addPasteBtn.disabled = false;
+        }
+        return;
+      }
+
+      const addDevBtn = e.target.closest('button[data-action="add_device_img"]');
+      if (addDevBtn && addDevBtn.closest('#temuReviewList')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const card = addDevBtn.closest('.temu-rv-card');
+        if (!card) return;
+        const chosen = await pickImagesFromDevice(true);
+        if (!chosen || !chosen.length) return;
+        const count = await appendImagesToReviewCard(card, chosen);
+        if (count) showToast(`${count} new image(s) added from PC! ✅`, 'ok');
         return;
       }
 
