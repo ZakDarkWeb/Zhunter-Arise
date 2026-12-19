@@ -82,8 +82,6 @@
   }
 
   async function sendExport(rec) {
-    const { zsCfg } = await get('zsCfg');
-    if (!zsCfg || !zsCfg.sid || zsCfg.auto === false) return;
     const store = rec && rec.store && rec.store !== '—' ? rec.store : '';
     const rows = lastExportItems(rec).map(it => ({
       store,
@@ -94,6 +92,9 @@
       code: it.goods || String(it.sku || '').split('-').slice(0, 2).join('-')
     })).filter(r => /^https?:\/\//i.test(r.url));
     if (!rows.length) return;
+    if (store) window.dispatchEvent(new CustomEvent('zh-listed-products', {detail:rows}));
+    const { zsCfg } = await get('zsCfg');
+    if (!zsCfg || !zsCfg.sid || zsCfg.auto === false) return;
     const r = await rpc('add', { rows });
     if (r.ok) toast(`Google Sheet: ${r.added || 0} naye, ${r.updated || 0} update ✓`);
     else if (r.queued) toast(`Sheet tak nahi pahunche — ${r.queued} links agli sync par jayenge`, 'warn');

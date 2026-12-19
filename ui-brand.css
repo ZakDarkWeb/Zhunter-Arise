@@ -6,18 +6,18 @@
    ============================================================ */
 
 :root {
-  --brand-1: #6366F1;   /* indigo */
-  --brand-2: #8B5CF6;   /* violet */
+  --brand-1: #087573;   /* indigo */
+  --brand-2: #086b68;   /* violet */
   --brand-3: #22D3EE;   /* cyan   */
   --brand-grad: linear-gradient(135deg, var(--brand-1) 0%, var(--brand-2) 55%, var(--brand-3) 120%);
-  --brand-grad-soft: linear-gradient(135deg, rgba(99,102,241,.16), rgba(139,92,246,.12) 60%, rgba(34,211,238,.10));
-  --brand-ring: rgba(139,92,246,.45);
+  --brand-grad-soft: linear-gradient(135deg, rgba(7,151,146,.16), rgba(7,151,146,.12) 60%, rgba(34,211,238,.10));
+  --brand-ring: rgba(7,151,146,.45);
   --ease-out: cubic-bezier(.16,1,.3,1);
   --ease-spring: cubic-bezier(.34,1.56,.64,1);
 }
 body.light-mode, html.light-mode {
-  --brand-grad-soft: linear-gradient(135deg, rgba(99,102,241,.10), rgba(139,92,246,.08) 60%, rgba(34,211,238,.08));
-  --brand-ring: rgba(99,102,241,.35);
+  --brand-grad-soft: linear-gradient(135deg, rgba(7,151,146,.10), rgba(7,151,146,.08) 60%, rgba(34,211,238,.08));
+  --brand-ring: rgba(7,151,146,.35);
 }
 
 /* ── Keyframes ─────────────────────────────────────────────── */
@@ -34,7 +34,7 @@ body.light-mode, html.light-mode {
 .app-header {
   position: relative;
   background:
-    radial-gradient(120% 140% at 0% 0%, rgba(99,102,241,.14), transparent 55%),
+    radial-gradient(120% 140% at 0% 0%, rgba(7,151,146,.14), transparent 55%),
     var(--surface) !important;
   padding: 10px 12px !important;
   min-height: 54px !important;
@@ -443,7 +443,7 @@ html[data-fx="off"] .brand-pro::after { display: none; }
 /* Header */
 #temuModal .temu-modal-head {
   padding: 12px 14px !important;
-  background: radial-gradient(120% 160% at 0% 0%, rgba(99,102,241,.16), transparent 60%), var(--surface) !important;
+  background: radial-gradient(120% 160% at 0% 0%, rgba(7,151,146,.16), transparent 60%), var(--surface) !important;
   border-bottom: 1px solid var(--line) !important;
 }
 #temuModal .temu-head-icon {
@@ -758,7 +758,7 @@ body.light-mode #temuModal .temu-actions-wrap { background: linear-gradient(to b
 .zc-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 14px; border-bottom: 1px solid var(--line);
-  background: radial-gradient(120% 160% at 0% 0%, rgba(99,102,241,.16), transparent 60%), var(--surface);
+  background: radial-gradient(120% 160% at 0% 0%, rgba(7,151,146,.16), transparent 60%), var(--surface);
 }
 .zc-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .zc-head-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-grad); box-shadow: 0 6px 16px -8px var(--brand-ring); }
@@ -784,9 +784,9 @@ body.light-mode #temuModal .temu-actions-wrap { background: linear-gradient(to b
 .zc-msg.mine .zc-bubble { background: var(--brand-grad); color: #fff; border: 0; border-top-left-radius: 12px; border-top-right-radius: 4px; }
 .zc-m { display: inline-flex; align-items: center; padding: 0 5px; margin: 0 1px; border-radius: 5px; font-weight: 600; font-size: 12px; cursor: default; }
 .zc-m-prod { background: var(--accent-soft); color: var(--accent-ink); cursor: pointer; }
-.zc-m-person { background: rgba(139,92,246,.16); color: #c4b5fd; }
+.zc-m-person { background: rgba(7,151,146,.16); color: #9ceaef; }
 .zc-msg.mine .zc-m { background: rgba(255,255,255,.22); color: #fff; }
-body.light-mode .zc-m-person { color: #6d28d9; background: rgba(139,92,246,.12); }
+body.light-mode .zc-m-person { color: #086b68; background: rgba(7,151,146,.12); }
 
 .zc-empty { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 4px; padding: 30px 16px; color: var(--ink-3); }
 .zc-empty b { color: var(--ink); font-size: 13px; }
@@ -838,3 +838,71 @@ body.light-mode .zc-m-person { color: #6d28d9; background: rgba(139,92,246,.12);
 .zs-team-title { font: 700 12px var(--font); color: var(--ink); }
 .zs-team-sub { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
 .zs-name-inp { flex: 1; height: 30px; }
+
+/* Turquoise Waters: shared by the panel, settings, work queues and dialogs. */
+:root {
+  --bg: #142326; --surface: #1b2e31; --surface-2: #21383b; --surface-3: #2a4447;
+  --input: #192b2e; --hover: #2a4346; --line: #334d50; --line-2: #466467;
+  --ink: #effafa; --ink-2: #c2d6d7; --ink-3: #a1babc; --ink-4: #91abad;
+  --accent: #68d8d6; --accent-hover: #9ceaef; --accent-dark: #087573;
+  --accent-ink: #9ceaef; --accent-fg: #103436;
+  --accent-soft: rgb(104 216 214 / 12%); --accent-line: rgb(104 216 214 / 38%);
+  --accent-glow: transparent; --action: #3dccc7; --action-hover: #68d8d6;
+  color-scheme: dark;
+}
+body.light-mode, html.light-mode {
+  --bg: #f3f8f8; --surface: #fff; --surface-2: #f5f9f9; --surface-3: #e8f2f2;
+  --input: #fff; --hover: #e5f3f2; --line: #d7e5e4; --line-2: #afc6c5;
+  --ink: #173234; --ink-2: #395758; --ink-3: #526e6f; --ink-4: #607879;
+  --accent: #087573; --accent-hover: #085f5e; --accent-dark: #075e5c;
+  --accent-ink: #086b68; --accent-fg: #fff; --accent-soft: #e3f8f6; --accent-line: #97cecb;
+  --accent-glow: transparent; --action: #07beb8; --action-hover: #3dccc7;
+  color-scheme: light;
+}
+:root, body.light-mode, html.light-mode {
+  --brand-1: var(--accent); --brand-2: var(--accent-ink); --brand-3: #68d8d6;
+  --brand-grad: linear-gradient(var(--accent-dark),var(--accent-dark));
+  --brand-grad-soft: linear-gradient(var(--accent-soft),var(--accent-soft));
+  --brand-ring: transparent;
+}
+body .app-header, body .tab-nav, body .modal-head, body .zc-composer {
+  background: var(--surface) !important; border-color: var(--line) !important;
+}
+.app-header::before, .app-header::after, .brand-pro::after { display: none; }
+body .brand-pro, body .brand-logo-wrap, body .empty-ico, body .img-tab-empty-ico {
+  animation: none; box-shadow: none !important;
+}
+body .brand-logo-wrap, body .brand-pro {
+  background: var(--accent-soft) !important; color: var(--accent-ink) !important;
+}
+body .brand-pro { text-shadow: none; }
+body .brand-sub .brand-author { color: var(--accent-ink); }
+body .tab-btn.active { color: var(--accent-ink) !important; }
+body .tab-nav.has-indicator::after, body .tab-btn.active::after {
+  background: var(--action) !important; box-shadow: none !important;
+}
+body .hunt-sub-btn.active, body .seg button.active {
+  color: var(--accent-ink) !important; background: var(--accent-soft) !important;
+}
+body .btn-primary:not([disabled]), body .zc-send {
+  color: #103436 !important; background: var(--action) !important;
+  border-color: transparent !important; box-shadow: none !important;
+}
+body .btn-primary:hover:not([disabled]), body .zc-send:hover:not(:disabled) {
+  background: var(--action-hover) !important; transform: none;
+}
+body .zc-send svg { stroke: #103436; }
+body .zc-msg.mine .zc-bubble { background: var(--accent-dark); }
+body .zc-m-person, body.light-mode .zc-m-person { background: var(--accent-soft); color: var(--accent-ink); }
+body .set, body .bulk-stat, body .master-row, body .queue-row, body .modal-box, body .zc-box {
+  background-color: var(--surface); border-color: var(--line);
+}
+body .tab-panel.active, body .hunt-sub-pane:not(.hidden) { animation: none; }
+body .brand-logo-wrap:hover, body .master-row:hover, body .queue-row:hover,
+body .tab-row:hover, body #settingsBtn:hover svg.i { transform: none; }
+body :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body button:disabled { cursor: default; }
+@media (max-width: 380px) {
+  body .app-header { gap: 5px; padding-inline: 8px !important; }
+  body .brand-meta { flex-wrap: wrap; }
+}

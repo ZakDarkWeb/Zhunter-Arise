@@ -2533,146 +2533,30 @@
       }
     });
   }
-  let _syncedProdUrls = new Set();
-  const TEAM_CHAT_APPS_SCRIPT = `const SECRET_KEY = ''; // Optional shared secret
-const OWNER_KEY = PropertiesService.getScriptProperties().getProperty('ZH_OWNER_API_KEY');
-const SHEET_CHAT = 'Team_Chat';
-const SHEET_PRODUCTS = 'Listed_Products';
 
-function getOrCreateSheet(ss, name, headers) {
-  let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.appendRow(headers);
-    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eef2ff');
-    sh.setFrozenRows(1);
+  let protocolReady = false;
+  async function teamRequest(action, fields = {}) {
+    if ((_teamSyncCfg.url || '').trim() !== DEFAULT_CHAT_URL) throw Error('Use the configured team deployment URL');
+    if (!protocolReady) {
+      const url = new URL(DEFAULT_CHAT_URL);
+      url.searchParams.set('action','chat_protocol');
+      if (_teamSyncCfg.secret) url.searchParams.set('secret',_teamSyncCfg.secret);
+      const info = await (await fetch(url, {cache:'no-store'})).json();
+      if (info.protocol !== 2) throw Error('Owner must update the existing Apps Script deployment');
+      protocolReady = true;
+    }
+    const auth = {};
+    if (IS_TEAM_BUILD) {
+      if (!(await getLicAccess()).active) throw Error('Activate your license first');
+      const local = await chrome.storage.local.get('zhLicCode');
+      auth.licenseCode = local.zhLicCode || (await chrome.storage.sync.get('zhLicCode')).zhLicCode;
+    } else { auth.ownerKey = OWNER_API_KEY; }
+    const res = await fetch(DEFAULT_CHAT_URL, {method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({...fields,...auth,action,protocol:2,secret:_teamSyncCfg.secret || ''})});
+    const result = await res.json();
+    if (!res.ok || !result.ok || result.protocol !== 2) throw Error(result.error || 'Team sheet request failed');
+    return result;
   }
-  return sh;
-}
-
-function jsonOut(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function doPost(e) {
-  try {
-    const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
-    const data = JSON.parse(raw);
-    if (SECRET_KEY && String(data.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const now = new Date();
-    const action = String(data.action || 'chat_send').trim();
-
-    if (action === 'chat_clear') {
-      if (!OWNER_KEY || String(data.ownerKey || '') !== OWNER_KEY) return jsonOut({ ok: false, error: 'Owner key required' });
-      const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
-      const lastRow = chatSheet.getLastRow();
-      if (lastRow > 1) chatSheet.deleteRows(2, lastRow - 1);
-      return jsonOut({ ok: true, cleared: true });
-    }
-
-    if (action === 'product_add') {
-      const member = String(data.member || 'Member').replace(/\\s*\\(owner\\)$/i, '').trim();
-      const items = Array.isArray(data.items) ? data.items : [data];
-      const prodSheet = getOrCreateSheet(ss, SHEET_PRODUCTS, ['Id', 'Timestamp', 'Member', 'Store', 'Title', 'Price', 'URL', 'Image', 'Status']);
-      const lastRow = prodSheet.getLastRow();
-      const existingKeys = new Set();
-      if (lastRow > 1) {
-        const existing = prodSheet.getRange(2, 3, lastRow - 1, 5).getValues();
-        for (const r of existing) existingKeys.add(String(r[0] || '').toLowerCase() + '|' + String(r[4] || '').trim().toLowerCase());
-      }
-      let added = 0;
-      for (const it of items.slice(0, 50)) {
-        const url = String(it.url || '').trim().slice(0, 500);
-        const title = String(it.title || '').trim().slice(0, 250);
-        if (!url && !title) continue;
-        const key = member.toLowerCase() + '|' + url.toLowerCase();
-        if (url && existingKeys.has(key)) continue;
-        existingKeys.add(key);
-        const id = String(now.getTime()) + '_' + Math.random().toString(36).slice(2, 6);
-        const store = String(it.store || it.platform || 'other').trim().slice(0, 50);
-        const price = String(it.price || '').trim().slice(0, 30);
-        const img = /^https?:\\/\\//i.test(String(it.image || '')) ? String(it.image).trim().slice(0, 500) : '';
-        const status = String(it.status || 'listed').trim().slice(0, 40);
-        prodSheet.appendRow([id, now.toISOString(), member, store, title, price, url, img, status]);
-        added++;
-      }
-      return jsonOut({ ok: true, added });
-    }
-
-    const member = String(data.member || 'Unknown').trim();
-    const msgText = String(data.message || '').trim().slice(0, 1000);
-    const prodTitle = String(data.productTitle || '').trim().slice(0, 200);
-    const prodUrl = String(data.productUrl || '').trim().slice(0, 500);
-    if (!msgText && !prodUrl) return jsonOut({ ok: false, error: 'Empty message' });
-    const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
-    const msgId = String(now.getTime()) + '_' + Math.random().toString(36).slice(2, 6);
-    chatSheet.appendRow([msgId, now.toISOString(), member, msgText, prodTitle, prodUrl]);
-    return jsonOut({ ok: true, id: msgId, ts: now.toISOString() });
-  } catch (err) {
-    return jsonOut({ ok: false, error: String(err) });
-  }
-}
-
-function doGet(e) {
-  try {
-    const params = (e && e.parameter) || {};
-    const action = String(params.action || '').trim();
-    if (SECRET_KEY && String(params.secret || '') !== SECRET_KEY) return jsonOut({ ok: false, error: 'Invalid secret' });
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    if (action === 'chat_list') {
-      const chatSheet = getOrCreateSheet(ss, SHEET_CHAT, ['Id', 'Timestamp', 'Member', 'Message', 'Product Title', 'Product URL']);
-      const lastRow = chatSheet.getLastRow();
-      if (lastRow <= 1) return jsonOut({ ok: true, messages: [] });
-      const limit = Math.min(Math.max(Number(params.limit || 60), 1), 150);
-      const startRow = Math.max(2, lastRow - limit + 1);
-      const values = chatSheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
-      const messages = values.map(r => ({
-        id: String(r[0] || ''),
-        ts: r[1] ? new Date(r[1]).toISOString() : '',
-        member: String(r[2] || 'Member'),
-        message: String(r[3] || ''),
-        productTitle: String(r[4] || ''),
-        productUrl: String(r[5] || '')
-      })).filter(m => m.id || m.message || m.productUrl);
-      return jsonOut({ ok: true, messages });
-    }
-
-    if (action === 'product_list') {
-      const isOwner = Boolean(OWNER_KEY && String(params.ownerKey || '') === OWNER_KEY);
-      const reqMember = String(params.member || '').replace(/\\s*\\(owner\\)$/i, '').trim().toLowerCase();
-      if (!isOwner && !reqMember) return jsonOut({ ok: true, isOwner: false, products: [] });
-      const prodSheet = getOrCreateSheet(ss, SHEET_PRODUCTS, ['Id', 'Timestamp', 'Member', 'Store', 'Title', 'Price', 'URL', 'Image', 'Status']);
-      const lastRow = prodSheet.getLastRow();
-      if (lastRow <= 1) return jsonOut({ ok: true, isOwner, products: [] });
-      const limit = Math.min(Math.max(Number(params.limit || 100), 1), 300);
-      const startRow = Math.max(2, lastRow - limit + 1);
-      const values = prodSheet.getRange(startRow, 1, lastRow - startRow + 1, 9).getValues();
-      const products = [];
-      for (let i = values.length - 1; i >= 0; i--) {
-        const r = values[i];
-        const rowMember = String(r[2] || '').trim();
-        if (!isOwner && rowMember.toLowerCase() !== reqMember) continue;
-        products.push({
-          id: String(r[0] || ''),
-          ts: r[1] ? new Date(r[1]).toISOString() : '',
-          member: rowMember,
-          store: String(r[3] || 'other'),
-          title: String(r[4] || ''),
-          price: String(r[5] || ''),
-          url: String(r[6] || ''),
-          image: String(r[7] || ''),
-          status: String(r[8] || 'listed')
-        });
-      }
-      return jsonOut({ ok: true, isOwner, products });
-    }
-    return jsonOut({ ok: true, service: 'Zhunter Arise v11.0.0' });
-  } catch (err) {
-    return jsonOut({ ok: false, error: String(err) });
-  }
-}`;
 
   async function loadTeamSyncConfig() {
     try {
@@ -2720,45 +2604,12 @@ function doGet(e) {
   }
 
   async function syncListedProductsToSheet(rows, status = 'listed') {
-    if (!_teamSyncCfg.productSync || !_teamSyncCfg.url || !_teamSyncCfg.member) return;
+    if (!_teamSyncCfg.productSync || !_teamSyncCfg.url) return;
     if (!Array.isArray(rows) || !rows.length) return;
-    const toSend = [];
-    for (const r of rows) {
-      const url = String(r?.url || '').trim();
-      const title = String(r?.title || '').trim();
-      if (!url && !title) continue;
-      const key = `${status}|${url || title}`;
-      if (_syncedProdUrls.has(key)) continue;
-      _syncedProdUrls.add(key);
-      const firstHttpImg = Array.isArray(r.images) ? r.images.find(u => /^https?:\/\//i.test(u)) : '';
-      toSend.push({
-        store: r.platform || r.store || 'other',
-        title,
-        price: r.price || '',
-        url,
-        image: firstHttpImg || '',
-        status
-      });
+    for (let offset=0; offset<rows.length; offset+=40) {
+      const items=rows.slice(offset,offset+40).filter(row=>row.store && row.url);
+      if (items.length) await teamRequest('product_add',{items});
     }
-    if (!toSend.length) return;
-    try {
-      const lic = await getLicAccess();
-      if (IS_TEAM_BUILD && !lic.active) return;
-      const resp = await fetch(_teamSyncCfg.url.trim(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'product_add',
-          secret: _teamSyncCfg.secret || '',
-          ownerKey: !IS_TEAM_BUILD ? OWNER_API_KEY : '',
-          deviceId: lic.deviceId,
-          member: _teamSyncCfg.member,
-          items: toSend.slice(0, 40)
-        })
-      });
-      const data = await resp.json().catch(() => null);
-      if (data && data.revoked && window.zhLicenseRefresh) window.zhLicenseRefresh();
-    } catch (_) {}
   }
 
   async function initTeamSync() {
@@ -2777,7 +2628,8 @@ function doGet(e) {
 
     if (copyScriptBtn) {
       copyScriptBtn.onclick = async () => {
-        const ok = await copyTextToClipboard(TEAM_CHAT_APPS_SCRIPT);
+        const script = await (await fetch(chrome.runtime.getURL('team_apps_script.gs'))).text();
+        const ok = await copyTextToClipboard(script);
         showToast(ok ? 'Chat script copied! Paste in Extensions → Apps Script ✓' : 'Copy failed', ok ? 'ok' : 'err');
       };
     }
@@ -2795,20 +2647,10 @@ function doGet(e) {
             if (memEl) memEl.value = licName;
           }
         }
-        if (area === 'local' && _teamSyncCfg.productSync && typeof window.getMasterRows === 'function' && Object.keys(changes).some(k => /master|zhunter/i.test(k))) {
-          try {
-            const rows = await window.getMasterRows();
-            if (Array.isArray(rows) && rows.length) {
-              syncListedProductsToSheet(rows.slice(0, 10), 'listed');
-            }
-          } catch (_) {}
-        }
       });
     } catch (_) {}
-
-    document.getElementById('temuExportBtn')?.addEventListener('click', () => {
-      const rows = Array.isArray(window.MasterUIState?.allRows) ? window.MasterUIState.allRows : [];
-      if (rows.length) syncListedProductsToSheet(rows.slice(0, 30), 'temu_export');
+    window.addEventListener('zh-listed-products', event => {
+      syncListedProductsToSheet(event.detail).catch(err=>showToast(String(err.message || err),'err'));
     });
     if (urlEl) {
       urlEl.value = _teamSyncCfg.url || '';
@@ -2836,18 +2678,10 @@ function doGet(e) {
         testBtn.disabled = true;
         testBtn.textContent = 'Checking…';
         try {
-          const urlObj = new URL(url);
-          const lic = await getLicAccess();
-          urlObj.searchParams.set('action', 'chat_list');
-          urlObj.searchParams.set('limit', '1');
-          if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
-          if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
-          if (secEl?.value) urlObj.searchParams.set('secret', secEl.value);
-          const resp = await fetch(urlObj.toString(), { method: 'GET' });
-          const data = await resp.json();
+          const data = await teamRequest('chat_list',{limit:1});
           showToast(data && data.ok ? 'Team Chat connected! ✓' : 'Connection failed — check secret/permissions', (data && data.ok) ? 'ok' : 'err');
-        } catch (_) {
-          showToast('Connection failed — check Web App URL & permissions', 'err');
+        } catch (err) {
+          showToast(String(err?.message || 'Connection failed — check Web App URL & permissions'), 'err');
         } finally {
           testBtn.disabled = false;
           testBtn.textContent = 'Test Chat';
@@ -3020,15 +2854,7 @@ function doGet(e) {
           if (!silent) renderChatMessages();
           return;
         }
-        const urlObj = new URL(_teamSyncCfg.url.trim());
-        urlObj.searchParams.set('action', 'chat_list');
-        urlObj.searchParams.set('limit', '60');
-        if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
-        if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
-        if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
-
-        const resp = await fetch(urlObj.toString(), { method: 'GET' });
-        const data = await resp.json();
+        const data = await teamRequest('chat_list',{limit:60});
         if (data && data.revoked) {
           if (window.zhLicenseRefresh) window.zhLicenseRefresh();
           _chatMessages = [];
@@ -3058,7 +2884,7 @@ function doGet(e) {
           updateUnreadUI();
         }
       } catch (err) {
-        if (!silent) console.warn('[ZHunter Chat] Fetch error:', err);
+        if (!silent) showToast(String(err.message || err),'err');
       }
     }
 
@@ -3069,29 +2895,8 @@ function doGet(e) {
         showToast('Pehle Settings → Team Sync me Web App URL save karein!', 'warn');
         return;
       }
-      if (!_teamSyncCfg.member) {
-        showToast('Pehle Settings → Team Sync me apna Member Name likhein!', 'warn');
-        return;
-      }
-
-      const prodTitle = _pendingAttachment?.title || '';
-      const prodUrl = _pendingAttachment?.url || '';
-
-      // Optimistic local append
-      _chatMessages.push({
-        id: 'local_' + Date.now(),
-        ts: new Date().toISOString(),
-        member: _teamSyncCfg.member,
-        message: text,
-        productTitle: prodTitle,
-        productUrl: prodUrl
-      });
-      if (inputEl) inputEl.value = '';
-      _pendingAttachment = null;
-      if (attachPreview) attachPreview.classList.add('hidden');
-      renderChatMessages();
-      msgList.scrollTop = msgList.scrollHeight;
-
+      if (sendBtn?.disabled) return;
+      const attachment = _pendingAttachment;
       if (sendBtn) sendBtn.disabled = true;
       try {
         const lic = await getLicAccess();
@@ -3099,28 +2904,13 @@ function doGet(e) {
           showToast('License locked/revoked — Team Chat band hai', 'err');
           return;
         }
-        const resp = await fetch(_teamSyncCfg.url.trim(), {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'chat_send',
-            secret: _teamSyncCfg.secret || '',
-            ownerKey: !IS_TEAM_BUILD ? OWNER_API_KEY : '',
-            deviceId: lic.deviceId,
-            member: _teamSyncCfg.member,
-            message: text,
-            productTitle: prodTitle,
-            productUrl: prodUrl
-          })
-        });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const sData = await resp.json().catch(() => null);
-        if (sData && sData.revoked) {
-          if (window.zhLicenseRefresh) window.zhLicenseRefresh();
-          showToast('License revoked — Sheet access band hai', 'err');
-          return;
+        await teamRequest('chat_send',{message:text,productId:attachment?.id || ''});
+        if (inputEl && inputEl.value.trim() === text) inputEl.value = '';
+        if (_pendingAttachment === attachment) {
+          _pendingAttachment = null;
+          attachPreview?.classList.add('hidden');
         }
-        setTimeout(() => fetchChatMessages({ silent: true }), 600);
+        await fetchChatMessages({ silent: false });
       } catch (err) {
         showToast('Message send failed — check connection/URL', 'err');
       } finally {
@@ -3129,7 +2919,12 @@ function doGet(e) {
       }
     }
 
-    function openChatModal() {
+    async function openChatModal() {
+      await loadTeamSyncConfig();
+      if (IS_TEAM_BUILD && !(await getLicAccess()).active) {
+        showToast("Activate your license in Settings to open Team Chat.", "warn");
+        return;
+      }
       modal.classList.remove('hidden');
       modal.setAttribute('aria-hidden', 'false');
       _unreadCount = 0;
@@ -3257,7 +3052,7 @@ function doGet(e) {
         shareProdBtn.className = 'btn btn-primary btn-xs';
         shareProdBtn.textContent = 'Share';
         shareProdBtn.onclick = () => {
-          _pendingAttachment = { title: p.title || p.url, url: p.url };
+          _pendingAttachment = { id:p.id, title: p.title || p.url, url: p.url };
           if (attachTitleEl) attachTitleEl.textContent = '📎 ' + _pendingAttachment.title;
           attachPreview?.classList.remove('hidden');
           toggleProductsView(false);
@@ -3277,15 +3072,7 @@ function doGet(e) {
       }
       prodListEl.innerHTML = '<div class="zh-chat-empty">Loading listed products…</div>';
       try {
-        const urlObj = new URL(_teamSyncCfg.url.trim());
-        urlObj.searchParams.set('action', 'product_list');
-        urlObj.searchParams.set('member', _teamSyncCfg.member || '');
-        if (lic.deviceId) urlObj.searchParams.set('deviceId', lic.deviceId);
-        if (!IS_TEAM_BUILD && OWNER_API_KEY) urlObj.searchParams.set('ownerKey', OWNER_API_KEY);
-        if (_teamSyncCfg.secret) urlObj.searchParams.set('secret', _teamSyncCfg.secret);
-
-        const resp = await fetch(urlObj.toString(), { method: 'GET' });
-        const data = await resp.json();
+        const data = await teamRequest('product_list');
         if (data && data.revoked) {
           if (window.zhLicenseRefresh) window.zhLicenseRefresh();
           prodListEl.innerHTML = '<div class="zh-chat-empty">License revoked — Sheet access band hai.</div>';
@@ -3347,22 +3134,7 @@ function doGet(e) {
       }
     });
 
-    shareBtn?.addEventListener('click', async () => {
-      try {
-        if (chrome?.tabs?.query) {
-          const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-          const tab = tabs && tabs[0];
-          if (tab && /^https?:/i.test(tab.url || '')) {
-            _pendingAttachment = { title: tab.title || tab.url, url: tab.url };
-            if (attachTitleEl) attachTitleEl.textContent = '📎 ' + _pendingAttachment.title;
-            attachPreview?.classList.remove('hidden');
-            inputEl?.focus();
-            return;
-          }
-        }
-      } catch (_) {}
-      showToast('Koi active product tab nahi mila', 'warn');
-    });
+    shareBtn?.addEventListener('click', () => toggleProductsView(true));
 
     attachClearBtn?.addEventListener('click', () => {
       _pendingAttachment = null;
