@@ -9,6 +9,7 @@ const OWNER_KEY = PropertiesService.getScriptProperties().getProperty('ZH_OWNER_
 const SHEET_CHAT = 'Team_Chat';
 const SHEET_PRODUCTS = 'Listed_Products';
 const SHEET_LICENSES = 'Licenses';
+const SHEET_HISTORY = 'Code_History';
 
 function getOrCreateSheet(ss, name, headers) {
   let sh = ss.getSheetByName(name);
@@ -241,6 +242,37 @@ function doPost(e) {
       return jsonOut({ ok: true, deviceId, status, overrideExpiry });
     }
 
+    // 4. Save Generated Code History (Owner only)
+    if (action === 'history_add') {
+      if (!OWNER_KEY || String(data.ownerKey || '') !== OWNER_KEY) {
+        return jsonOut({ ok: false, error: 'Owner key required' });
+      }
+      const items = Array.isArray(data.items) ? data.items : (data.item ? [data.item] : []);
+      const hSheet = getOrCreateSheet(ss, SHEET_HISTORY, ['Name', 'Device ID', 'Expiry Day', 'Code', 'Created At']);
+      const lastRow = hSheet.getLastRow();
+      const existing = new Set();
+      if (lastRow > 1) {
+        hSheet.getRange(2, 4, lastRow - 1, 1).getValues().forEach(r => {
+          if (r[0]) existing.add(String(r[0]).trim());
+        });
+      }
+      let added = 0;
+      for (const it of items) {
+        const code = String(it.code || '').trim();
+        if (!code || existing.has(code)) continue;
+        existing.add(code);
+        hSheet.appendRow([
+          String(it.name || '').trim().slice(0, 80),
+          String(it.device || '').trim().toUpperCase().slice(0, 30),
+          Number(it.exp || 0),
+          code,
+          Number(it.created || Date.now())
+        ]);
+        added++;
+      }
+      return jsonOut({ ok: true, added });
+    }
+
     throw Error('Unknown action');
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
@@ -408,6 +440,25 @@ function doGet(e) {
         leaderboard,
         recent
       });
+    }
+
+    // 6. List Cloud Code History (Owner only)
+    if (action === 'history_list') {
+      if (!OWNER_KEY || String(params.ownerKey || '') !== OWNER_KEY) {
+        return jsonOut({ ok: false, error: 'Owner key required' });
+      }
+      const hSheet = getOrCreateSheet(ss, SHEET_HISTORY, ['Name', 'Device ID', 'Expiry Day', 'Code', 'Created At']);
+      const lastRow = hSheet.getLastRow();
+      if (lastRow <= 1) return jsonOut({ ok: true, history: [] });
+      const rows = hSheet.getRange(2, 1, lastRow - 1, 5).getValues();
+      const history = rows.map(r => ({
+        name: String(r[0] || ''),
+        device: String(r[1] || ''),
+        exp: Number(r[2] || 0),
+        code: String(r[3] || ''),
+        created: Number(r[4] || 0)
+      })).filter(x => x.code).sort((a, b) => (b.created || 0) - (a.created || 0));
+      return jsonOut({ ok: true, history });
     }
 
     return jsonOut({ ok: true, service: 'Zhunter Arise v11.2.2' });
