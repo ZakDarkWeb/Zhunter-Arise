@@ -3620,6 +3620,7 @@
             !el.classList.contains('empty') && !el.classList.contains('skel')
           );
           rows.forEach((row, i) => {
+            row.classList.add('zh-numbered-row');
             let badge = row.querySelector(':scope > .zh-link-num');
             if (!badge) {
               badge = document.createElement('span');

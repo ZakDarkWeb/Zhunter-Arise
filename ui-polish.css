@@ -1810,18 +1810,26 @@ button,
   border-color: var(--accent);
   color: #fff;
 }
+.zh-numbered-row {
+  position: relative !important;
+  padding-left: 34px !important;
+}
 .zh-link-num {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 5px;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
   background: var(--surface-2);
   border: 1px solid var(--line-2);
   color: var(--ink-2);
-  font: 700 10.5px/1 var(--mono);
-  flex-shrink: 0;
-  margin-right: 4px;
+  font: 700 10px/1 var(--mono);
+  pointer-events: none;
+  z-index: 2;
 }
