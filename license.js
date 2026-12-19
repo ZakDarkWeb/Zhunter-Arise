@@ -35,7 +35,7 @@
   const K_SEEN = 'zhLicLastSeen';
   const K_REMOTE = 'zhLicRemote';
   const DEFAULT_REMOTE_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
-  const OWNER_BYPASS = true;
+  const OWNER_BYPASS = false;
   const DAY_MS = 86400000;
 
   // ── Small helpers ───────────────────────────────────────────

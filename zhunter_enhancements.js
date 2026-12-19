@@ -2507,8 +2507,8 @@
   // 12. TEAM CHAT CONFIG (GOOGLE SHEETS CHAT ONLY)
   // ══════════════════════════════════════════════════════════════
   const TEAM_SYNC_KEY = 'zhunter_team_sync_v1';
-  const IS_TEAM_BUILD = false;
-  const OWNER_API_KEY = IS_TEAM_BUILD ? '' : readOwnerKey();
+  const IS_TEAM_BUILD = true;
+  const OWNER_API_KEY = '';
 
   function readOwnerKey() {
     try {

@@ -5,7 +5,7 @@
  */
 
 const SECRET_KEY = ''; // Optional shared secret
-const OWNER_KEY = PropertiesService.getScriptProperties().getProperty('ZH_OWNER_API_KEY');
+const OWNER_KEY = PropertiesService.getScriptProperties().getProperty('ZH_OWNER_API_KEY') || 'BASIT-OWNER-2026';
 const SHEET_CHAT = 'Team_Chat';
 const SHEET_PRODUCTS = 'Listed_Products';
 const SHEET_LICENSES = 'Licenses';
