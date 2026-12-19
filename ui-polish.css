@@ -1759,3 +1759,34 @@ body.light-mode, html.light-mode {
 #tab-settings .zh-acc-collapsed {
   display: none !important;
 }
+
+/* ── 29. v11.2.2 Rectangular / Square Buttons & Controls Everywhere ─────────── */
+button,
+.btn,
+.btn-xs,
+.hdr-btn,
+.hdr-pill-btn,
+.modal-close,
+.hunt-sub-btn,
+.tab-btn,
+.chip,
+.stat-pill,
+.zh-lic-pill,
+.zh-chat-member-pill,
+.temu-rv-img-btn,
+.seg button,
+.zh-seg-sm button,
+#tab-settings .zh-fcol-preset {
+  border-radius: 6px !important;
+}
+.sw,
+.sw::after,
+.sw-wrap .sw,
+.sw-wrap .sw::before {
+  border-radius: 5px !important;
+}
+.zh-lic-card .zh-lic-device-id {
+  border-radius: 6px !important;
+  font-family: var(--mono);
+  letter-spacing: .04em;
+}
