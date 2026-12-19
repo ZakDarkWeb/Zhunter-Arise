@@ -1720,3 +1720,42 @@ body.light-mode, html.light-mode {
   font-size: 11px;
   color: var(--ink-3);
 }
+#tab-settings .zh-acc-head {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  margin: 0 !important;
+  cursor: pointer;
+  user-select: none;
+  justify-content: space-between;
+  transition: background .15s ease, border-color .15s ease;
+}
+#tab-settings .zh-acc-head:hover {
+  border-color: var(--line-2) !important;
+  background: var(--surface-2) !important;
+}
+#tab-settings .zh-acc-head:not(.collapsed) {
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  border-bottom-color: transparent !important;
+}
+#tab-settings .zh-acc-head:not(.collapsed) + .set,
+#tab-settings .zh-acc-head:not(.collapsed) + #teamSyncCard,
+#tab-settings .zh-acc-head:not(.collapsed) + .card {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+  margin-top: -8px !important;
+}
+#tab-settings .zh-acc-chev {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+  transition: transform .15s ease;
+}
+#tab-settings .zh-acc-head.collapsed .zh-acc-chev {
+  transform: rotate(-90deg);
+}
+#tab-settings .zh-acc-collapsed {
+  display: none !important;
+}

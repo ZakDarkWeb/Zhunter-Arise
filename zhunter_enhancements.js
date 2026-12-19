@@ -3536,6 +3536,49 @@
     });
   }
 
+  function initCollapsibleSettings() {
+    const body = document.querySelector('#tab-settings .body');
+    if (!body) return;
+    const apply = () => {
+      const labels = Array.from(body.children).filter(el =>
+        el.classList.contains('settings-lbl') || el.classList.contains('sec-lbl')
+      );
+      labels.forEach((lbl, idx) => {
+        if (lbl.dataset.zhAcc === '1') return;
+        const card = lbl.nextElementSibling;
+        if (!card || !(card.classList.contains('set') || card.classList.contains('card') || card.id === 'teamSyncCard' || card.id === 'zhLicenseCard')) return;
+        lbl.dataset.zhAcc = '1';
+        lbl.classList.add('zh-acc-head');
+        lbl.setAttribute('role', 'button');
+        lbl.setAttribute('tabindex', '0');
+
+        const chev = document.createElement('span');
+        chev.className = 'zh-acc-chev';
+        chev.textContent = '▾';
+        lbl.appendChild(chev);
+
+        const isLicense = card.id === 'zhLicenseCard';
+        const collapsed = !isLicense;
+        lbl.classList.toggle('collapsed', collapsed);
+        card.classList.toggle('zh-acc-collapsed', collapsed);
+        lbl.setAttribute('aria-expanded', String(!collapsed));
+
+        const toggle = () => {
+          const next = !card.classList.contains('zh-acc-collapsed');
+          card.classList.toggle('zh-acc-collapsed', next);
+          lbl.classList.toggle('collapsed', next);
+          lbl.setAttribute('aria-expanded', String(!next));
+        };
+        lbl.addEventListener('click', toggle);
+        lbl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+      });
+    };
+    apply();
+    new MutationObserver(apply).observe(body, { childList: true });
+  }
+
   function initAll() {
     ensureDefaultLightTheme();
     enforceSignatureIntegrity();
@@ -3552,6 +3595,7 @@
     initTeamSync();
     initTeamChat();
     initOwnerLicenseManager();
+    initCollapsibleSettings();
 
     const themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {
