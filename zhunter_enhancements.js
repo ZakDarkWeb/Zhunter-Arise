@@ -3121,7 +3121,7 @@
       if (!prodListEl || !_teamSyncCfg.url) return;
       const lic = await getLicAccess();
       if (IS_TEAM_BUILD && !lic.active) {
-        prodListEl.innerHTML = '<div class="zh-chat-empty">License locked/revoked — Sheet access band hai.</div>';
+        prodListEl.innerHTML = '<div class="zh-chat-empty">Activation code expire ya locked hai.</div>';
         return;
       }
       prodListEl.innerHTML = '<div class="zh-chat-empty">Loading listed products…</div>';
@@ -3129,7 +3129,7 @@
         const data = await teamRequest('product_list');
         if (data && data.revoked) {
           if (window.zhLicenseRefresh) window.zhLicenseRefresh();
-          prodListEl.innerHTML = '<div class="zh-chat-empty">License revoked — Sheet access band hai.</div>';
+          prodListEl.innerHTML = '<div class="zh-chat-empty">Activation code expire ya locked hai.</div>';
           return;
         }
         if (data && data.ok && Array.isArray(data.products)) {
@@ -3185,11 +3185,10 @@
     let _mentionItems = [];
     let _mentionIdx = 0;
     let _mentionMatch = null;
-    if (chatFoot && inputEl) {
-      chatFoot.style.position = 'relative';
+    if (chatFoot && chatFoot.parentNode && inputEl) {
       mentionPop = document.createElement('div');
       mentionPop.className = 'zh-mention-pop hidden';
-      chatFoot.appendChild(mentionPop);
+      chatFoot.parentNode.insertBefore(mentionPop, chatFoot);
     }
 
     function hideMentionPop() {
@@ -3228,8 +3227,9 @@
       mentionPop.classList.remove('hidden');
     }
 
-    inputEl?.addEventListener('input', () => {
-      const pos = inputEl.selectionStart || 0;
+    function updateMentionFromInput() {
+      if (!inputEl) return;
+      const pos = inputEl.selectionStart ?? inputEl.value.length;
       const before = inputEl.value.slice(0, pos);
       const m = /(?:^|\s)@([^\s@]{0,24})$/.exec(before);
       if (!m) { hideMentionPop(); return; }
@@ -3242,7 +3242,13 @@
       _mentionItems = filtered.slice(0, 8);
       _mentionIdx = 0;
       renderMentionPop();
+    }
+    inputEl?.addEventListener('input', updateMentionFromInput);
+    inputEl?.addEventListener('keyup', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
+      updateMentionFromInput();
     });
+    inputEl?.addEventListener('click', updateMentionFromInput);
 
     sendBtn?.addEventListener('click', () => { hideMentionPop(); sendChatMessage(); });
     inputEl?.addEventListener('keydown', (e) => {

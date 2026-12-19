@@ -167,7 +167,7 @@
     if (String(remote.status || '').toLowerCase() === 'revoked') {
       return {
         ok: false,
-        reason: 'Aapka license Owner (Basit) ne remove/revoke kar diya hai.',
+        reason: 'Activation code expire ya invalid ho gaya hai. Naya code lagayein.',
         expiryDay: localRes.expiryDay || 0,
         revoked: true
       };
@@ -177,7 +177,7 @@
       if (Date.now() >= (ovDay + 1) * DAY_MS) {
         return {
           ok: false,
-          reason: `Aapka license ${fmtDate(ovDay)} ko expire ho chuka hai.`,
+          reason: `Activation code ${fmtDate(ovDay)} ko expire ho chuka hai.`,
           expiryDay: ovDay,
           expired: true
         };
@@ -288,6 +288,9 @@
         const prevExp = state.expiryDay;
         const prevReason = state.reason;
         applyStateFromResult(nextRes);
+        if (!state.active) {
+          try { chrome.storage.local.remove(K_CODE); chrome.storage.sync.remove(K_CODE); } catch (_) {}
+        }
         if (state.active !== prevActive || state.expiryDay !== prevExp || state.reason !== prevReason) {
           await storageSet('local', { zhLicState: { active: state.active, until: state.active && state.expiryDay ? (state.expiryDay + 1) * DAY_MS : 0, memberName: state.memberName, deviceId: state.deviceId } });
           applyLockUi();
@@ -297,6 +300,10 @@
             if (modal && !modal.classList.contains('hidden')) {
               modal.classList.add('hidden');
               openDialog();
+            }
+            const chatM = document.getElementById('teamChatModal');
+            if (chatM && !chatM.classList.contains('hidden')) {
+              chatM.classList.add('hidden');
             }
           }
         }
@@ -526,9 +533,10 @@
     window.zhLicenseRefresh = refresh;
     guardTemuModal();
     refresh();
-    // Re-check on focus and every 5 minutes (expiry/revocation while the panel stays open).
+    // Fast remote license check on focus, visibility, and every 15 seconds while open.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-    setInterval(refresh, 5 * 60 * 1000);
+    window.addEventListener('focus', () => refresh());
+    setInterval(refresh, 15 * 1000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

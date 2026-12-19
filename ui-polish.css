@@ -1547,10 +1547,7 @@ body.light-mode, html.light-mode {
 
 /* ── 27. v11.1.2 Team Chat @Mention Autocomplete & Tags ─────────────────────── */
 .zh-mention-pop {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% + 6px);
+  margin: 0 12px 6px;
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: 10px;
@@ -1559,8 +1556,9 @@ body.light-mode, html.light-mode {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 180px;
+  max-height: 160px;
   overflow-y: auto;
+  flex-shrink: 0;
   z-index: 30;
 }
 .zh-mention-item {
