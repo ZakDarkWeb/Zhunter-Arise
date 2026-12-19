@@ -3579,6 +3579,98 @@
     new MutationObserver(apply).observe(body, { childList: true });
   }
 
+  function initHuntCountingAndNumbering() {
+    const tabsList = document.getElementById('bulkTabsList');
+    const queueList = document.getElementById('bulkQueueList');
+    const statTabs = document.getElementById('bulkStatTabs');
+    const statDone = document.getElementById('bulkStatDone');
+    const statFail = document.getElementById('bulkStatFail');
+    const progModal = document.getElementById('bulkProgressModal');
+
+    let tabsPill = document.getElementById('zhBulkLiveCount');
+    if (!tabsPill && tabsList) {
+      const head = document.querySelector('#bulkTabsView .card-head .lbl');
+      if (head) {
+        tabsPill = document.createElement('span');
+        tabsPill.id = 'zhBulkLiveCount';
+        tabsPill.className = 'zh-live-count-pill';
+        head.appendChild(tabsPill);
+      }
+    }
+
+    let queuePill = document.getElementById('zhQueueLiveCount');
+    if (!queuePill && queueList) {
+      const head = document.querySelector('#bulkQueueView .card-head .lbl');
+      if (head) {
+        queuePill = document.createElement('span');
+        queuePill.id = 'zhQueueLiveCount';
+        queuePill.className = 'zh-live-count-pill';
+        head.appendChild(queuePill);
+      }
+    }
+
+    let _busy = false;
+    function refreshCountsAndNumbers() {
+      if (_busy) return;
+      _busy = true;
+      try {
+        const numberRows = (container) => {
+          if (!container) return 0;
+          const rows = Array.from(container.children).filter(el =>
+            !el.classList.contains('empty') && !el.classList.contains('skel')
+          );
+          rows.forEach((row, i) => {
+            let badge = row.querySelector(':scope > .zh-link-num');
+            if (!badge) {
+              badge = document.createElement('span');
+              badge.className = 'zh-link-num';
+              row.prepend(badge);
+            }
+            const label = String(i + 1);
+            if (badge.textContent !== label) badge.textContent = label;
+          });
+          return rows.length;
+        };
+
+        const tabRowsCount = numberRows(tabsList);
+        const queueRowsCount = numberRows(queueList);
+
+        const totalTabs = Number(statTabs?.textContent || 0) || tabRowsCount;
+        const done = Number(statDone?.textContent || 0);
+        const fail = Number(statFail?.textContent || 0);
+        const hunting = Boolean(progModal && !progModal.classList.contains('hidden'));
+
+        if (tabsPill) {
+          if (hunting && totalTabs > 0) {
+            tabsPill.textContent = `⚡ Hunting ${done + fail}/${totalTabs}`;
+            tabsPill.classList.add('is-hunting');
+          } else if (done + fail > 0 && totalTabs > 0) {
+            tabsPill.textContent = `${totalTabs} links · ${done} done`;
+            tabsPill.classList.remove('is-hunting');
+          } else {
+            tabsPill.textContent = `${totalTabs} ${totalTabs === 1 ? 'link' : 'links'}`;
+            tabsPill.classList.remove('is-hunting');
+          }
+        }
+
+        if (queuePill) {
+          queuePill.textContent = `${queueRowsCount} ${queueRowsCount === 1 ? 'link' : 'links'}`;
+        }
+      } finally {
+        _busy = false;
+      }
+    }
+
+    refreshCountsAndNumbers();
+    const obs = new MutationObserver(() => refreshCountsAndNumbers());
+    [tabsList, queueList, statTabs, statDone, statFail].forEach(el => {
+      if (el) obs.observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    if (progModal) {
+      obs.observe(progModal, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
   function initAll() {
     ensureDefaultLightTheme();
     enforceSignatureIntegrity();
@@ -3596,6 +3688,7 @@
     initTeamChat();
     initOwnerLicenseManager();
     initCollapsibleSettings();
+    initHuntCountingAndNumbering();
 
     const themeBtn = document.getElementById('themeToggleBtn');
     if (themeBtn) {

@@ -1790,3 +1790,38 @@ button,
   font-family: var(--mono);
   letter-spacing: .04em;
 }
+
+/* ── 30. v11.3.0 Bulk Hunt Link Numbering & Live Counter Pills ──────────────── */
+.zh-live-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink, var(--accent));
+  font: 600 10.5px/1.3 var(--mono);
+  vertical-align: middle;
+}
+.zh-live-count-pill.is-hunting {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.zh-link-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font: 700 10.5px/1 var(--mono);
+  flex-shrink: 0;
+  margin-right: 4px;
+}
