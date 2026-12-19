@@ -2711,6 +2711,7 @@
     if (!chatBtn || !modal || !msgList) return;
 
     let _chatMessages = [];
+    let _teamMembers = [];
     let _lastSeenId = '';
     let _unreadCount = 0;
     let _pendingAttachment = null;
@@ -2764,6 +2765,28 @@
       }
     }
 
+    function getKnownMembers() {
+      const set = new Set();
+      _teamMembers.forEach(n => { const c = String(n || '').replace(/\s*\(owner\)$/i, '').trim(); if (c) set.add(c); });
+      _chatMessages.forEach(m => { const c = String(m.member || '').replace(/\s*\(owner\)$/i, '').trim(); if (c) set.add(c); });
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+
+    function appendMessageWithMentions(el, text) {
+      el.textContent = '';
+      const parts = String(text || '').split(/(@[A-Za-z0-9_.\-]+)/g);
+      for (const part of parts) {
+        if (/^@[A-Za-z0-9_.\-]+$/.test(part)) {
+          const sp = document.createElement('span');
+          sp.className = 'zh-mention-tag';
+          sp.textContent = part;
+          el.appendChild(sp);
+        } else if (part) {
+          el.appendChild(document.createTextNode(part));
+        }
+      }
+    }
+
     function renderChatMessages() {
       if (memberBadge) {
         if (_teamSyncCfg.member) {
@@ -2791,12 +2814,14 @@
 
       const wasAtBottom = (msgList.scrollHeight - msgList.scrollTop - msgList.clientHeight) < 40;
       msgList.innerHTML = '';
-      const myName = (_teamSyncCfg.member || '').trim().toLowerCase();
+      const myName = (_teamSyncCfg.member || '').replace(/\s*\(owner\)$/i, '').trim().toLowerCase();
 
       for (const m of _chatMessages) {
-        const isMine = myName && (m.member || '').trim().toLowerCase() === myName;
+        const senderClean = (m.member || '').replace(/\s*\(owner\)$/i, '').trim().toLowerCase();
+        const isMine = myName && senderClean === myName;
+        const mentionsMe = !isMine && myName && m.message && new RegExp('(?:^|\\s)@' + myName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\b|\\s|$)', 'i').test(m.message);
         const row = document.createElement('div');
-        row.className = 'zh-chat-msg' + (isMine ? ' mine' : '');
+        row.className = 'zh-chat-msg' + (isMine ? ' mine' : '') + (mentionsMe ? ' mentioned-me' : '');
 
         const meta = document.createElement('div');
         meta.className = 'zh-chat-meta';
@@ -2819,7 +2844,7 @@
         };
         if (m.message) {
           const txt = document.createElement('div');
-          txt.textContent = m.message;
+          appendMessageWithMentions(txt, m.message);
           bubble.appendChild(txt);
         }
         if (m.productUrl) {
@@ -2862,6 +2887,7 @@
           return;
         }
         if (data && data.ok && Array.isArray(data.messages)) {
+          if (Array.isArray(data.members)) _teamMembers = data.members;
           let prevLast = _lastSeenId;
           if (!prevLast) {
             try {
@@ -2885,7 +2911,8 @@
                 const senderName = String(newest.member || '').replace(/\s*\(owner\)$/i, '').trim();
                 if (senderName && senderName.toLowerCase() !== myName) {
                   const preview = newest.message ? newest.message.slice(0, 45) : (newest.productTitle ? 'Shared a product' : 'New message');
-                  showToast(`💬 ${senderName}: ${preview}`, 'ok');
+                  const isMentioned = myName && newest.message && new RegExp('(?:^|\\s)@' + myName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\b|\\s|$)', 'i').test(newest.message);
+                  showToast(`${isMentioned ? '🔔 ' + senderName + ' mentioned you' : '💬 ' + senderName}: ${preview}`, 'ok');
                 }
               }
             }
@@ -3153,8 +3180,97 @@
     prodMemberSel?.addEventListener('change', renderListedProducts);
     prodStoreSel?.addEventListener('change', renderListedProducts);
 
-    sendBtn?.addEventListener('click', sendChatMessage);
+    // ── @Mention Autocomplete Popup ──
+    let mentionPop = null;
+    let _mentionItems = [];
+    let _mentionIdx = 0;
+    let _mentionMatch = null;
+    if (chatFoot && inputEl) {
+      chatFoot.style.position = 'relative';
+      mentionPop = document.createElement('div');
+      mentionPop.className = 'zh-mention-pop hidden';
+      chatFoot.appendChild(mentionPop);
+    }
+
+    function hideMentionPop() {
+      _mentionMatch = null;
+      _mentionItems = [];
+      if (mentionPop) mentionPop.classList.add('hidden');
+    }
+
+    function insertMention(name) {
+      if (!inputEl || !_mentionMatch) return;
+      const val = inputEl.value;
+      const before = val.slice(0, _mentionMatch.start);
+      const after = val.slice(_mentionMatch.end);
+      const token = '@' + name.replace(/\s+/g, '_') + ' ';
+      inputEl.value = before + token + after;
+      const pos = before.length + token.length;
+      inputEl.setSelectionRange(pos, pos);
+      hideMentionPop();
+      inputEl.focus();
+    }
+
+    function renderMentionPop() {
+      if (!mentionPop || !_mentionItems.length) { hideMentionPop(); return; }
+      mentionPop.textContent = '';
+      _mentionItems.forEach((name, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'zh-mention-item' + (idx === _mentionIdx ? ' active' : '');
+        btn.textContent = '@' + name;
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          insertMention(name);
+        });
+        mentionPop.appendChild(btn);
+      });
+      mentionPop.classList.remove('hidden');
+    }
+
+    inputEl?.addEventListener('input', () => {
+      const pos = inputEl.selectionStart || 0;
+      const before = inputEl.value.slice(0, pos);
+      const m = /(?:^|\s)@([^\s@]{0,24})$/.exec(before);
+      if (!m) { hideMentionPop(); return; }
+      const q = m[1].toLowerCase();
+      const myName = (_teamSyncCfg.member || '').replace(/\s*\(owner\)$/i, '').trim().toLowerCase();
+      const all = getKnownMembers();
+      const filtered = all.filter(n => n.toLowerCase().includes(q) && (all.length === 1 || n.toLowerCase() !== myName));
+      if (!filtered.length) { hideMentionPop(); return; }
+      _mentionMatch = { start: pos - m[1].length - 1, end: pos };
+      _mentionItems = filtered.slice(0, 8);
+      _mentionIdx = 0;
+      renderMentionPop();
+    });
+
+    sendBtn?.addEventListener('click', () => { hideMentionPop(); sendChatMessage(); });
     inputEl?.addEventListener('keydown', (e) => {
+      if (mentionPop && !mentionPop.classList.contains('hidden') && _mentionItems.length) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          _mentionIdx = (_mentionIdx + 1) % _mentionItems.length;
+          renderMentionPop();
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          _mentionIdx = (_mentionIdx - 1 + _mentionItems.length) % _mentionItems.length;
+          renderMentionPop();
+          return;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          insertMention(_mentionItems[_mentionIdx]);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          hideMentionPop();
+          return;
+        }
+      }
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendChatMessage();

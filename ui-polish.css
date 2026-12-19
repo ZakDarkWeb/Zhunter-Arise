@@ -1544,3 +1544,51 @@ body.light-mode, html.light-mode {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* ── 27. v11.1.2 Team Chat @Mention Autocomplete & Tags ─────────────────────── */
+.zh-mention-pop {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 6px);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+  z-index: 30;
+}
+.zh-mention-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.zh-mention-item:hover,
+.zh-mention-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.zh-mention-tag {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.zh-chat-msg.mentioned-me .zh-chat-bubble {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}

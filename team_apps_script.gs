@@ -123,7 +123,17 @@ function catalogRequest(ss, data) {
     const limit = Math.min(150, Math.max(1, Number(data.limit) || 60));
     const count = Math.min(limit,chat.getLastRow()-1);
     const rows = count ? chat.getRange(chat.getLastRow()-count+1,1,count,6).getValues() : [];
-    return {ok:true,messages:rows.map(r=>({id:r[0],ts:r[1],member:r[2],message:r[3],productTitle:r[4],productUrl:r[5]}))};
+    const licSh = ss.getSheetByName(SHEET_LICENSES);
+    const memSet = new Set(['Basit']);
+    if (licSh && licSh.getLastRow() > 1) {
+      const licRows = licSh.getRange(2, 1, licSh.getLastRow() - 1, 3).getValues();
+      licRows.forEach(lr => {
+        const st = String(lr[2] || 'active').trim().toLowerCase();
+        const nm = String(lr[1] || '').replace(/\s*\(owner\)$/i, '').trim();
+        if (st !== 'revoked' && nm) memSet.add(nm);
+      });
+    }
+    return {ok:true,members:Array.from(memSet),messages:rows.map(r=>({id:r[0],ts:r[1],member:r[2],message:r[3],productTitle:r[4],productUrl:r[5]}))};
   }
   const products = getOrCreateSheet(ss,SHEET_PRODUCTS,['Id','Timestamp','Member','Store','Title','Price','URL','Image','Status','Listing Device ID']);
   if (!products.getRange(1,10).getValue()) products.getRange(1,10).setValue('Listing Device ID');
