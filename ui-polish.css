@@ -1590,3 +1590,133 @@ body.light-mode, html.light-mode {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 1px var(--accent-soft);
 }
+
+/* ── 28. v11.2.0 Professional Settings Tab Polish ───────────────────────────── */
+#tab-settings .body {
+  padding: 12px 12px 24px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#tab-settings .settings-lbl,
+#tab-settings .sec-lbl {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: .07em !important;
+  text-transform: uppercase;
+  color: var(--accent-ink, var(--accent)) !important;
+  margin: 10px 2px 2px !important;
+  padding: 0 !important;
+}
+#tab-settings .settings-lbl:first-child {
+  margin-top: 2px !important;
+}
+#tab-settings .set,
+#tab-settings #teamSyncCard {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  padding: 4px 12px !important;
+  box-shadow: var(--shadow, 0 1px 2px rgba(0,0,0,.04));
+  overflow: hidden;
+}
+#tab-settings .set > .it,
+#tab-settings #teamSyncCard > .it {
+  padding: 10px 0 !important;
+  margin: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  gap: 12px !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+#tab-settings .set > .it:last-child,
+#tab-settings #teamSyncCard > .it:last-child {
+  border-bottom: 0 !important;
+}
+#tab-settings .it .l {
+  min-width: 0;
+  flex: 1;
+}
+#tab-settings .it .l b {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--ink) !important;
+  display: block;
+}
+#tab-settings .it .l span {
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  color: var(--ink-3) !important;
+  display: block;
+  margin-top: 2px;
+}
+#tab-settings .inp,
+#tab-settings .sel {
+  height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 7px !important;
+}
+#tab-settings .zh-frame-setting-row {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+#tab-settings .zh-frame-colors-ctrl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+#tab-settings .zh-fcol-preset {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 999px !important;
+  border: 2px solid var(--surface) !important;
+  box-shadow: 0 0 0 1px var(--line-2);
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+#tab-settings .zh-fcol-preset:hover {
+  transform: scale(1.1);
+}
+#tab-settings .zh-frame-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+#tab-settings .zh-frame-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#tab-settings .zh-sub-lbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+#tab-settings .zh-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 140px;
+  flex: 1;
+  max-width: 190px;
+}
+#tab-settings .zh-slider-lbl {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+#tab-settings > .body > .hint {
+  text-align: center;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
