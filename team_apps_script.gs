@@ -336,7 +336,81 @@ function doGet(e) {
       return jsonOut({ ok: true, licenses });
     }
 
-    return jsonOut({ ok: true, service: 'Zhunter Arise v11.0.2' });
+    // 5. Team Performance / Daily Hunt Analytics (Owner only)
+    if (action === 'analytics') {
+      if (!OWNER_KEY || String(params.ownerKey || '') !== OWNER_KEY) {
+        return jsonOut({ ok: false, error: 'Owner key required' });
+      }
+      const prodSheet = getOrCreateSheet(ss, SHEET_PRODUCTS, [
+        'Id', 'Timestamp', 'Member', 'Store', 'Title', 'Price', 'URL', 'Image', 'Status', 'Listing Device ID'
+      ]);
+      const lastRow = prodSheet.getLastRow();
+      if (lastRow <= 1) {
+        return jsonOut({ ok: true, summary: { total: 0, today: 0, week: 0, membersCount: 0 }, leaderboard: [], recent: [] });
+      }
+      const rows = prodSheet.getRange(2, 1, lastRow - 1, 9).getValues();
+      const now = new Date();
+      const todayKey = Utilities.formatDate(now, ss.getSpreadsheetTimeZone() || 'UTC', 'yyyy-MM-dd');
+      const weekAgoMs = now.getTime() - 7 * 86400000;
+
+      const byMember = {};
+      let total = 0, todayCnt = 0, weekCnt = 0;
+      const recent = [];
+
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i];
+        const tsRaw = r[1] ? new Date(r[1]) : null;
+        const tsMs = tsRaw && !isNaN(tsRaw.getTime()) ? tsRaw.getTime() : 0;
+        const tsIso = tsMs ? tsRaw.toISOString() : '';
+        const dayKey = tsMs ? Utilities.formatDate(tsRaw, ss.getSpreadsheetTimeZone() || 'UTC', 'yyyy-MM-dd') : '';
+        const member = String(r[2] || 'Unknown').replace(/\s*\(owner\)$/i, '').trim() || 'Unknown';
+        const store = String(r[3] || 'other').trim();
+        const title = String(r[4] || '').trim();
+        const price = String(r[5] || '').trim();
+        const url = String(r[6] || '').trim();
+
+        total++;
+        const isToday = dayKey === todayKey;
+        const isWeek = tsMs >= weekAgoMs;
+        if (isToday) todayCnt++;
+        if (isWeek) weekCnt++;
+
+        if (!byMember[member]) {
+          byMember[member] = { member, today: 0, week: 0, total: 0, stores: {}, lastTs: tsIso };
+        }
+        const m = byMember[member];
+        m.total++;
+        if (isToday) m.today++;
+        if (isWeek) m.week++;
+        if (store) m.stores[store] = (m.stores[store] || 0) + 1;
+        if (tsIso && (!m.lastTs || tsIso > m.lastTs)) m.lastTs = tsIso;
+
+        if (recent.length < 30) {
+          recent.push({ ts: tsIso, member, store, title, price, url });
+        }
+      }
+
+      const leaderboard = Object.keys(byMember).map(k => {
+        const m = byMember[k];
+        return {
+          member: m.member,
+          today: m.today,
+          week: m.week,
+          total: m.total,
+          stores: Object.keys(m.stores),
+          lastTs: m.lastTs
+        };
+      }).sort((a, b) => (b.today - a.today) || (b.week - a.week) || (b.total - a.total));
+
+      return jsonOut({
+        ok: true,
+        summary: { total, today: todayCnt, week: weekCnt, membersCount: leaderboard.length },
+        leaderboard,
+        recent
+      });
+    }
+
+    return jsonOut({ ok: true, service: 'Zhunter Arise v11.2.2' });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   }
