@@ -2862,7 +2862,13 @@
           return;
         }
         if (data && data.ok && Array.isArray(data.messages)) {
-          const prevLast = _lastSeenId;
+          let prevLast = _lastSeenId;
+          if (!prevLast) {
+            try {
+              const st = await chrome.storage.local.get('zhChatLastSeenId');
+              if (st && st.zhChatLastSeenId) prevLast = st.zhChatLastSeenId;
+            } catch (_) {}
+          }
           _chatMessages = data.messages.filter(m => {
             if (!_clearedAtMs || !m.ts) return true;
             const t = Date.parse(m.ts);
@@ -2873,9 +2879,18 @@
             if (!isModalOpen() && prevLast && newest.id !== prevLast) {
               const prevIdx = _chatMessages.findIndex(x => x.id === prevLast);
               const delta = prevIdx >= 0 ? (_chatMessages.length - 1 - prevIdx) : 1;
-              if (delta > 0) _unreadCount += delta;
+              if (delta > 0) {
+                _unreadCount += delta;
+                const myName = (_teamSyncCfg.member || '').replace(/\s*\(owner\)$/i, '').trim().toLowerCase();
+                const senderName = String(newest.member || '').replace(/\s*\(owner\)$/i, '').trim();
+                if (senderName && senderName.toLowerCase() !== myName) {
+                  const preview = newest.message ? newest.message.slice(0, 45) : (newest.productTitle ? 'Shared a product' : 'New message');
+                  showToast(`💬 ${senderName}: ${preview}`, 'ok');
+                }
+              }
             }
             _lastSeenId = newest.id;
+            try { chrome.storage.local.set({ zhChatLastSeenId: newest.id }); } catch (_) {}
           }
           if (isModalOpen()) {
             _unreadCount = 0;
@@ -2895,27 +2910,39 @@
         showToast('Pehle Settings → Team Sync me Web App URL save karein!', 'warn');
         return;
       }
-      if (sendBtn?.disabled) return;
       const attachment = _pendingAttachment;
-      if (sendBtn) sendBtn.disabled = true;
+      const lic = await getLicAccess();
+      if (IS_TEAM_BUILD && !lic.active) {
+        showToast('License locked/revoked — Team Chat band hai', 'err');
+        return;
+      }
+
+      // Optimistic instant UI update (<10ms)
+      const tmpId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+      _chatMessages.push({
+        id: tmpId,
+        ts: new Date().toISOString(),
+        member: _teamSyncCfg.member || 'Me',
+        message: text,
+        productTitle: attachment?.title || '',
+        productUrl: attachment?.url || ''
+      });
+      if (inputEl) inputEl.value = '';
+      if (_pendingAttachment === attachment) {
+        _pendingAttachment = null;
+        attachPreview?.classList.add('hidden');
+      }
+      renderChatMessages();
+      if (msgList) msgList.scrollTop = msgList.scrollHeight;
+      inputEl?.focus();
+
       try {
-        const lic = await getLicAccess();
-        if (IS_TEAM_BUILD && !lic.active) {
-          showToast('License locked/revoked — Team Chat band hai', 'err');
-          return;
-        }
-        await teamRequest('chat_send',{message:text,productId:attachment?.id || ''});
-        if (inputEl && inputEl.value.trim() === text) inputEl.value = '';
-        if (_pendingAttachment === attachment) {
-          _pendingAttachment = null;
-          attachPreview?.classList.add('hidden');
-        }
-        await fetchChatMessages({ silent: false });
+        await teamRequest('chat_send', { message: text, productId: attachment?.id || '' });
+        fetchChatMessages({ silent: true });
       } catch (err) {
-        showToast('Message send failed — check connection/URL', 'err');
-      } finally {
-        if (sendBtn) sendBtn.disabled = false;
-        inputEl?.focus();
+        _chatMessages = _chatMessages.filter(m => m.id !== tmpId);
+        renderChatMessages();
+        showToast(String(err?.message || 'Message send failed — check connection/URL'), 'err');
       }
     }
 
@@ -2934,7 +2961,7 @@
       clearInterval(_pollTimer);
       _pollTimer = setInterval(() => {
         if (isModalOpen()) fetchChatMessages({ silent: true });
-      }, 5000);
+      }, 4000);
       setTimeout(() => inputEl?.focus(), 60);
     }
 
@@ -3141,15 +3168,20 @@
       attachPreview?.classList.add('hidden');
     });
 
-    // Background unread check every 30s when Chat URL is configured
+    // Background unread check every 8s when Chat URL is configured
     setTimeout(() => {
       if (_teamSyncCfg.url) fetchChatMessages({ silent: true });
-    }, 2500);
+    }, 1500);
     setInterval(() => {
       if (!isModalOpen() && _teamSyncCfg.url && document.visibilityState === 'visible') {
         fetchChatMessages({ silent: true });
       }
-    }, 30000);
+    }, 8000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !isModalOpen() && _teamSyncCfg.url) {
+        fetchChatMessages({ silent: true });
+      }
+    });
   }
 
   function initOwnerLicenseManager() {
