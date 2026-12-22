@@ -1834,9 +1834,9 @@ button,
   z-index: 2;
 }
 
-/* ── 31. v11.4.0 Full Lock When Unlicensed / Revoked ────────────────────────── */
-html.zh-unlicensed .tab-nav,
-html.zh-unlicensed #tab-images,
+/* ── 31. v11.4.1 Hunt-Only Mode When Unlicensed / Revoked ─────────────────── */
+html.zh-unlicensed #tab-btn-bulk,
+html.zh-unlicensed #tab-btn-library,
 html.zh-unlicensed #tab-bulk,
 html.zh-unlicensed #tab-library,
 html.zh-unlicensed #teamChatBtn,

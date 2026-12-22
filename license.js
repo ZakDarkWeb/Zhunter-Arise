@@ -146,7 +146,7 @@
       const seen = (await storageGet('local', [K_SEEN]))[K_SEEN] || 0;
       const now = Date.now();
       if (seen && now < seen - 2 * DAY_MS) return { ok: false, reason: 'Computer ki date/time galat hai. Sahi karke dobara try karein.', expiryDay };
-      if (now >= (expiryDay + 1) * DAY_MS) return { ok: false, reason: `Code ${fmtDate(expiryDay)} ko expire ho chuka hai.`, expiryDay, expired: true };
+      if (now >= (expiryDay + 1) * DAY_MS) return { ok: false, reason: 'Activation code expire ya invalid ho gaya hai. Naya code lagayein.', expiryDay, expired: true };
     }
     let memberName = '';
     if (ver === 2 && payload[15] > 0) {
@@ -177,7 +177,7 @@
       if (Date.now() >= (ovDay + 1) * DAY_MS) {
         return {
           ok: false,
-          reason: `Activation code ${fmtDate(ovDay)} ko expire ho chuka hai.`,
+          reason: 'Activation code expire ya invalid ho gaya hai. Naya code lagayein.',
           expiryDay: ovDay,
           expired: true
         };
@@ -370,8 +370,12 @@
     document.documentElement.classList.toggle('zh-licensed', state.active);
     document.documentElement.classList.toggle('zh-unlicensed', state.checked && !state.active);
     if (state.checked && !state.active) {
-      const setBtn = document.getElementById('tab-btn-settings');
-      if (setBtn && !setBtn.classList.contains('active')) setBtn.click();
+      const activeBtn = document.querySelector('.tab-btn.active');
+      const activeTab = activeBtn?.dataset?.tab;
+      if (activeTab !== 'images' && activeTab !== 'settings') {
+        const setBtn = document.getElementById('tab-btn-settings');
+        if (setBtn) setBtn.click();
+      }
     }
   }
 
@@ -455,7 +459,7 @@
       btn.disabled = false; btn.textContent = 'Activate';
       if (r.ok) {
         msg.className = 'zh-lic-msg ok';
-        msg.textContent = r.expiryDay ? `Activated ✓ — ${fmtDate(r.expiryDay)} tak valid` : 'Activated ✓ — Lifetime';
+        msg.textContent = 'Activated ✓';
         ta.value = '';
         setTimeout(onSuccess, 900);
       } else {
@@ -506,7 +510,7 @@
     if (OWNER_BYPASS) {
       sub = 'Owner — Unlimited (No activation code needed)';
     } else if (state.active) {
-      sub = state.expiryDay ? `Active — ${fmtDate(state.expiryDay)} tak valid` : 'Active — Lifetime';
+      sub = 'Active';
     } else {
       sub = state.reason || 'Locked — activation code chahiye';
     }
