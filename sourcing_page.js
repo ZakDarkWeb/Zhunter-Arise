@@ -304,13 +304,19 @@
     else { msg.className = 'zs-msg bad'; msg.textContent = '✗ ' + (ev.data.error || 'Save nahi hua'); save.disabled = false; }
   });
   window.addEventListener('message', ev => {
-    if (ev.source !== window || !ev.data || ev.data.zs !== 'data') return;
+    if (ev.source !== window || !ev.data) return;
+    if (ev.data.zs === 'clear') {
+      D = null; V++;
+      document.querySelectorAll('.zs-card, .zs-pop, #zs-style').forEach(c => c.remove());
+      return;
+    }
+    if (ev.data.zs !== 'data') return;
     const next = ev.data.data && typeof ev.data.data === 'object' ? ev.data.data : null;
-    if (!next) document.querySelectorAll('.zs-card').forEach(c => c.remove());
+    if (!next) document.querySelectorAll('.zs-card, .zs-pop').forEach(c => c.remove());
     D = next; V++;
     soon();
   });
   const ask = () => window.postMessage({ zs: 'req' }, location.origin);
   setTimeout(ask, 600);
-  setInterval(() => { if (!document.hidden) ask(); }, 5 * 60000);
+  setInterval(() => { if (!document.hidden) ask(); }, 20000);
 })();

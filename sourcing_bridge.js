@@ -29,7 +29,8 @@
   }
 
   const send = data => window.postMessage({ zs: 'data', data }, location.origin);
-  const ask = () => rpc('get').then(r => { if (r && r.ok) send(r.data); });
+  const clear = () => window.postMessage({ zs: 'clear' }, location.origin);
+  const ask = () => rpc('get').then(r => { if (r && r.ok) send(r.data); else clear(); });
 
   window.addEventListener('message', ev => {
     if (ev.source !== window || !ev.data) return;

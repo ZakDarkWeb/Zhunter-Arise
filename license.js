@@ -368,6 +368,11 @@
       if (el) el.classList.toggle('zh-locked', !state.active);
     });
     document.documentElement.classList.toggle('zh-licensed', state.active);
+    document.documentElement.classList.toggle('zh-unlicensed', state.checked && !state.active);
+    if (state.checked && !state.active) {
+      const setBtn = document.getElementById('tab-btn-settings');
+      if (setBtn && !setBtn.classList.contains('active')) setBtn.click();
+    }
   }
 
   // ── Lock / activation dialog ────────────────────────────────
@@ -486,7 +491,7 @@
     if (card && key === cardKey) return;
     cardKey = key;
     if (!card) {
-      const lbl = el('span', 'lbl settings-lbl');
+      const lbl = el('span', 'lbl settings-lbl zh-lic-lbl');
       lbl.innerHTML = '<svg class="i i-xs" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> License';
       card = el('div', 'set zh-lic-card');
       card.id = 'zhLicenseCard';

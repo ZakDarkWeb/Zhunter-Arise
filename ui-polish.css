@@ -1833,3 +1833,29 @@ button,
   pointer-events: none;
   z-index: 2;
 }
+
+/* ── 31. v11.4.0 Full Lock When Unlicensed / Revoked ────────────────────────── */
+html.zh-unlicensed .tab-nav,
+html.zh-unlicensed #tab-images,
+html.zh-unlicensed #tab-bulk,
+html.zh-unlicensed #tab-library,
+html.zh-unlicensed #teamChatBtn,
+html.zh-unlicensed .stat-pill,
+html.zh-unlicensed #bulkTemuOpenBtn,
+html.zh-unlicensed #bulkTemuBtn,
+html.zh-unlicensed #masterTemuBtn,
+html.zh-unlicensed #queueTemuBtn,
+html.zh-unlicensed #topTemuStorePill,
+html.zh-unlicensed #temuAutoBtn,
+html.zh-unlicensed #temuExportBtn,
+html.zh-unlicensed .temu-bulk-upload-btn,
+html.zh-unlicensed #tab-settings .body > *:not(#zhLicenseCard):not(.zh-lic-lbl) {
+  display: none !important;
+}
+html.zh-unlicensed #zhLicenseCard,
+html.zh-unlicensed .zh-lic-lbl {
+  display: flex !important;
+}
+html.zh-unlicensed #zhLicenseCard {
+  display: block !important;
+}

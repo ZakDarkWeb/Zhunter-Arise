@@ -23,7 +23,52 @@
   const get = keys => chrome.storage.local.get(keys);
   const set = obj => chrome.storage.local.set(obj);
 
+  const REMOTE_LIC_URL = 'https://script.google.com/macros/s/AKfycbwrmqrKYUXLJkH75V4DQrZAb_fxOWY2rpihUQ8ReyAiMA7AaoAEVyJxJUIPzdYttWaB/exec';
+  const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  function hexToDevId(hex) {
+    if (!hex || !/^[0-9a-f]{20}$/i.test(hex)) return '';
+    const bytes = hex.match(/../g).map(h => parseInt(h, 16));
+    let bits = 0, val = 0, out = '';
+    for (const b of bytes) {
+      val = (val << 8) | b; bits += 8;
+      while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+    return out.match(/.{1,4}/g).join('-');
+  }
+
+  let _lastBgLicCheck = 0;
+  async function checkRemoteRevokeBg(force = false) {
+    if (!force && Date.now() - _lastBgLicCheck < 15000) return;
+    _lastBgLicCheck = Date.now();
+    try {
+      const { zhLicDevice, zhLicState, zhTeamChatCfg } = await get(['zhLicDevice', 'zhLicState', 'zhTeamChatCfg']);
+      const devId = (zhLicState && zhLicState.deviceId) || hexToDevId(zhLicDevice);
+      if (!devId) return;
+      const base = (zhTeamChatCfg && zhTeamChatCfg.url) || REMOTE_LIC_URL;
+      const u = new URL(base);
+      u.searchParams.set('action', 'license_check');
+      u.searchParams.set('deviceId', devId);
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(5000) });
+      const d = await r.json();
+      if (!d || !d.ok) return;
+      let blocked = String(d.status || '').toLowerCase() === 'revoked';
+      if (!blocked && /^\d{4}-\d{2}-\d{2}$/.test(String(d.overrideExpiry || ''))) {
+        const endMs = Date.parse(d.overrideExpiry + 'T23:59:59Z');
+        if (!Number.isNaN(endMs) && Date.now() > endMs) blocked = true;
+      }
+      if (blocked) {
+        try { await chrome.storage.local.remove('zhLicCode'); await chrome.storage.sync.remove('zhLicCode'); } catch (_) {}
+        await set({
+          zhLicState: { active: false, until: 0, memberName: '', deviceId: devId },
+          zhLicRemote: { deviceId: devId, status: d.status || 'revoked', overrideExpiry: d.overrideExpiry || '', ts: Date.now() }
+        });
+      }
+    } catch (_) {}
+  }
+
   async function licensed() {
+    await checkRemoteRevokeBg(false);
     const { zhLicState: l } = await get('zhLicState');
     return !!(l && l.active && (!l.until || Date.now() < l.until));
   }
