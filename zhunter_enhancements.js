@@ -581,6 +581,9 @@
   }
 
   async function resolveReviewProduct(card) {
+    if (card && card._zhProduct && Array.isArray(card._zhProduct.images)) {
+      return { product: card._zhProduct, productId: card._zhProduct.id || card.dataset?.id || '' };
+    }
     const productId = card?.dataset?.id || '';
     let product = getProductById(productId);
     const cardTitle = (card?.querySelector('.temu-rv-title-inp')?.value || card?.querySelector('.temu-rv-title-snippet')?.textContent || '').trim();
@@ -604,10 +607,20 @@
         images: domImgs,
         url: card?.dataset?.url || ''
       };
-    } else if (product && (!Array.isArray(product.images) || !product.images.length) && domImgs.length) {
-      product.images = domImgs;
+    } else if (product) {
+      if ((!Array.isArray(product.images) || !product.images.length) && domImgs.length) {
+        product.images = domImgs;
+      } else if (domImgs.length && Array.isArray(product.images) && domImgs.length === product.images.length) {
+        // Keep in-memory images synced with any DOM replacements
+        domImgs.forEach((src, i) => {
+          if (src && src !== product.images[i] && (src.startsWith('data:image/') || /^https?:\/\//i.test(src))) {
+            product.images[i] = src;
+          }
+        });
+      }
     }
 
+    if (card && product) card._zhProduct = product;
     return { product, productId: product?.id || productId };
   }
 
@@ -682,7 +695,7 @@
               // Update existing product in Library (exact id first, unique URL as fallback)
               applyProductUpdates(matched, updates);
               changed = true;
-            } else if (product && (product.title || updates.title) && !urlAlreadyInLibrary) {
+            } else if (product && (product.title || updates.title || (Array.isArray(updates.images) && updates.images.length)) && !urlAlreadyInLibrary) {
               changed = true;
               // If product was in Bulk Hunt but not yet in Library, add it to Library now!
               const newRow = {
@@ -1007,7 +1020,83 @@
 
         bar.append(pasteNewBtn, devNewBtn);
         gallery.parentNode.insertBefore(bar, gallery);
+        recoverMissingReviewTitle(card);
       });
+    }
+
+    const _titleRecoverTried = new Set();
+    function cleanFetchedTitle(raw) {
+      return String(raw || '')
+        .replace(/\s+/g, ' ')
+        .replace(/^Amazon\.com\s*:\s*/i, '')
+        .replace(/\s*[:|\-–]\s*Amazon\.[a-z.]+\s*$/i, '')
+        .replace(/\s*-\s*Walmart\.com\s*$/i, '')
+        .trim();
+    }
+
+    async function recoverMissingReviewTitle(card) {
+      try {
+        const titleInp = card?.querySelector('.temu-rv-title-inp');
+        if (!titleInp || titleInp.value.trim()) return;
+        const { product, productId } = await resolveReviewProduct(card);
+        const targetUrl = (product?.url || card?.dataset?.url || '').trim();
+        if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+        const dedupKey = productId || targetUrl;
+        if (_titleRecoverTried.has(dedupKey)) return;
+        _titleRecoverTried.add(dedupKey);
+
+        let foundTitle = '';
+        // 1) Try open matching Chrome tab first
+        try {
+          if (chrome?.tabs?.query) {
+            const normTarget = normalizeUrl(targetUrl);
+            const tabs = await new Promise(r => chrome.tabs.query({}, r));
+            const match = (tabs || []).find(t => t.url && normalizeUrl(t.url) === normTarget);
+            if (match) {
+              if (chrome.scripting?.executeScript) {
+                try {
+                  const res = await chrome.scripting.executeScript({
+                    target: { tabId: match.id },
+                    func: () => {
+                      const el = document.querySelector('#productTitle, #title, h1[data-automation-id="product-title"], h1');
+                      return (el && el.textContent) || document.querySelector('meta[property="og:title"]')?.content || document.title || '';
+                    }
+                  });
+                  foundTitle = cleanFetchedTitle(res?.[0]?.result || '');
+                } catch (_) {}
+              }
+              if (!foundTitle && match.title) foundTitle = cleanFetchedTitle(match.title);
+            }
+          }
+        } catch (_) {}
+
+        // 2) Fallback: direct fetch HTML and extract #productTitle / og:title / <title>
+        if (!foundTitle) {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 7000);
+          const resp = await fetch(targetUrl, { signal: ctrl.signal, credentials: 'include' }).catch(() => null);
+          clearTimeout(tid);
+          if (resp && resp.ok) {
+            const html = await resp.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const raw = doc.querySelector('#productTitle, #title, h1')?.textContent
+              || doc.querySelector('meta[name="title"]')?.getAttribute('content')
+              || doc.querySelector('meta[property="og:title"]')?.getAttribute('content')
+              || doc.querySelector('title')?.textContent
+              || '';
+            foundTitle = cleanFetchedTitle(raw);
+          }
+        }
+
+        if (foundTitle && !titleInp.value.trim()) {
+          titleInp.value = foundTitle.slice(0, 180);
+          titleInp.dispatchEvent(new Event('input', { bubbles: true }));
+          const snippet = card.querySelector('.temu-rv-title-snippet');
+          if (snippet) snippet.textContent = titleInp.value;
+          if (product) product.title = titleInp.value;
+          await syncProductEverywhere(productId, { title: titleInp.value, url: targetUrl });
+        }
+      } catch (_) {}
     }
 
     function buildReviewGalleryItem(dataUrl, idx) {
